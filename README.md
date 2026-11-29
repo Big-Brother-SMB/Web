@@ -1,44 +1,63 @@
-# 🌐 Web - Foyer du Lycée Sainte-Marie
+# 🏫 Foyer Lycée SMB — Sainte-Marie Beaucamps (SMB)
 
-Bienvenue sur le dépôt officiel du site web du Foyer du Lycée Sainte-Marie à Beaucamps-Ligny. Ce projet, en production depuis le 28 décembre 2021, assure la gestion et l'interface numérique des activités du Foyer.
-
-## ⚖️ Propriété Intellectuelle
-
-Les droits d'auteur de ce code source sont protégés par l’article **L. 111-1 du code de la propriété intellectuelle (CPI)**.
-
-> [IMPORTANT]
-> Toute copie, reproduction ou utilisation autre que celle prévue dans le cadre du Lycée Sainte-Marie à Beaucamps-Ligny est strictement prohibée.
+> **Application web officielle du foyer des lycéens de Sainte-Marie Beaucamps**  
+> Développée et maintenue par l'équipe informatique du lycée (**Organisation GitHub : `Big-Brother-SMB`**).
 
 ---
 
-## 📚 Documentation du Projet
+## 📖 À propos du projet
 
-Pour garantir la maintenance à long terme de l'infrastructure, la documentation est sectorisée par usage :
+**Foyer Lycée SMB** est une application web accessible à l'adresse **[https://foyerlycee.stemariebeaucamps.fr/](https://foyerlycee.stemariebeaucamps.fr/)**.  
+Elle a pour objectif de **servire d'interface entre le personnel et les lycéens ainsi que de permettre des réservations**.
 
-| Guide | Description | Public visé |
-| :--- | :--- | :--- |
-| [🚀 **Installation**](./docs/INSTALL.md) | Pré-requis (Node/PM2), setup initial et démarrage. | Nouveaux Devs / Ops |
-| [🛠️ **Développement**](./docs/DEVELOPMENT.md) | Standards de code, tests et workflow Git. | Développeurs |
-| [⚙️ **Exploitation (PM2)**](./docs/OPERATIONS.md) | Commandes de production, logs et relances. | Administrateurs / DevOps |
-| [🏗️ **Architecture**](./docs/ARCHITECTURE.md) | Schéma des flux (Apache, PM2, DB) et choix techniques. | Tous |
-| [🚑 **Dépannage**](./docs/TROUBLESHOOTING.md) | Résolution des erreurs communes et procédures d'urgence. | Support / Ops |
 
----
+## 🛠️ Technologies utilisées
 
-## 🛠️ Stack Technique & Infrastructure
+Le projet repose sur une architecture **Fullstack JavaScript** légère et réactive :
 
-L'application repose sur un écosystème robuste pour assurer une haute disponibilité :
-
-*   **Runtime :** Node.js
-*   **Gestionnaire de processus :** PM2 (Persistence et monitoring)
-*   **Serveur Web / Reverse Proxy :** Apache2
-*   **Environnement :** Debian / Linux
+| Couche | Technologie | Version / Détails | Rôle dans le projet |
+| :--- | :--- | :--- | :--- |
+| **Frontend** | HTML5, CSS3, JS (ES6) | Dossier `/sources` | Interface affichée dans le navigateur des élèves |
+| **Backend** | [Node.js](https://nodejs.org/) + [Express](https://expressjs.com/) | Node `v20.3.1` (`main.js`) | Serveur web gérant les routes, la logique et la sécurité |
+| **Temps réel** | [Socket.io](https://socket.io/) | WebSockets | Échanges instantanés entre le serveur et les visiteurs |
+| **Base de données** | [SQLite](https://www.sqlite.org/) | Fichier `.sqlite` local | Stockage des données du foyer sans serveur externe |
+| **Serveur Web** | [Apache2](https://httpd.apache.org/) | `Apache/2.4.67` (Debian) | Reverse Proxy (gestion du domaine et du HTTPS) |
+| **Gestionnaire** | [PM2](https://pm2.keymetrics.io/) | Process Manager | Maintien de l'application en ligne 24h/24 et journaux (logs) |
 
 ---
 
-## 🔑 Gestion des Secrets
+## 📚 Documentation du projet
 
-Pour des raisons de sécurité (dépôt public), les variables d'environnement ne sont pas versionnées.
+Pour comprendre, installer ou maintenir l'application, consulte les guides dédiés :
 
-Pour toute demande liée aux variables d'environnements, veuillez vous référer à un dev.
+1. **[📥 Guide d'Installation (`INSTALL.md`)](./INSTALL.md)** : Installer le projet sur ton ordinateur pour développer en local.
+2. **[🏗️ Architecture Technique (`ARCHITECTURE.md`)](./ARCHITECTURE.md)** : Comprendre comment fonctionnent le serveur, la base de données et les échanges de données.
+3. **[🛠️ Guide de Développement (`DEVELOPMENT.md`)](./DEVELOPMENT.md)** : Règles de code, gestion des branches Git et conventions de commits.
+4. **[⚙️ Guide d'Exploitation (`OPERATIONS.md`)](./OPERATIONS.md)** : Administrer le serveur `SMB-foyer`, déployer une mise à jour et gérer les sauvegardes.
+5. **[🚑 Dépannage (`TROUBLESHOOTING.md`)](./TROUBLESHOOTING.md)** : Résoudre les erreurs courantes en local ou en production.
 
+---
+
+## 🚀 Démarrage rapide (Développeurs)
+
+Si ton environnement local est déjà installé (voir [`INSTALL.md`](./INSTALL.md)) :
+
+```bash
+# 1. Récupérer la dernière version du code
+git pull origin main
+
+# 2. Installer les dépendances si besoin
+npm install
+
+# 3. Lancer le serveur de développement
+node main.js
+```
+Ouvre ensuite ton navigateur sur **`http://localhost:3000`**.
+
+---
+
+## 👥 Équipe & Liens utiles
+
+- **Site en ligne** : [https://foyerlycee.stemariebeaucamps.fr/](https://foyerlycee.stemariebeaucamps.fr/)
+- **Dépôt GitHub** : `https://github.com/Big-Brother-SMB/Web`
+- **Responsables / Mainteneurs actuels** : `CrystalTime0, remic59, Daxirozz` ou Voir le serveur Discord
