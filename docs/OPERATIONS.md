@@ -1,0 +1,86 @@
+# ⚙️ Guide d'Exploitation (Serveur de Production)
+
+Ce document explique comment gérer le serveur Linux qui héberge le site **[https://foyerlycee.stemariebeaucamps.fr/](https://foyerlycee.stemariebeaucamps.fr/)**.
+
+> ⚠️ **Attention (Accès `root`)** :  
+> Les manipulations ci-dessous agissent directement sur le serveur en production. Relis toujours chaque commande avant de valider.
+
+---
+
+## 1. Fiche technique du serveur
+
+- **Nom d'hôte (Hostname)** : `SMB-foyer`
+- **Système d'exploitation** : Debian
+- **Nom de domaine** : `foyerlycee.stemariebeaucamps.fr`
+- **Adresse IP** : `[IP_SERVEUR]`
+- **Version de Node.js** : `v20.3.1`
+- **Version d'Apache2** : `Apache/2.4.67 (Debian)`
+- **VirtualHost Apache actif** : `/etc/apache2/sites-available/001-foyerlycee.stemariebeaucamps.fr.conf`
+- **Dossier du projet sur le serveur** : `/home/site/`
+
+---
+
+## 2. Connexion au serveur (SSH)
+
+Pour ouvrir un terminal sur le serveur à distance :
+```bash
+ssh root@[IP_SERVEUR]
+```
+*(Demande l'IP et les identifiants à un responsable serveur).*
+
+Une fois connecté (`root@SMB-foyer:~#`), rends-toi dans le dossier du projet :
+```bash
+cd /home/site/
+```
+
+---
+
+## 3. Procédure de mise en ligne (Déploiement)
+
+Après avoir validé et fusionné des modifications sur la branche `main` de GitHub :
+
+```bash
+# 1. Aller dans le dossier du projet
+cd /home/site/
+
+# 2. Sauvegarder la base de données SQLite par sécurité
+cp main.db main.db.bak
+
+# 3. Récupérer les nouveautés depuis GitHub
+pm2 deploy production
+
+# 4. Rentrer le mot de passe plusieurs fois et c'est fini
+
+```
+
+---
+
+## 4. Surveillance et gestion avec PM2
+
+**PM2** maintient le processus Node.js (`main.js`) actif en arrière-plan.
+
+| Objectif | Commande | Explication |
+| :--- | :--- | :--- |
+| **État de l'app** | `pm2 status` | Affiche la liste des processus et leur état (`online` ou `errored`) |
+| **Détails d'un processus** | `pm2 show main` | Affiche le chemin exact du script exécuté et les logs associés |
+| **Monitoring direct** | `pm2 monit` | Tableau de bord CPU / RAM / Logs en temps réel (`q` pour quitter) |
+| **Logs complets** | `pm2 logs` | Affiche les sorties console et erreurs (`Ctrl + C` pour quitter) |
+| **Logs d'erreurs** | `pm2 logs --err` | Affiche uniquement les erreurs Node.js |
+| **Recharger le code** | `pm2 reload all` | Redémarre proprement l'application après un `git pull` |
+| **Redémarrer à froid** | `pm2 restart all` | Coupe et relance immédiatement le processus |
+| **Démarrer manuellement** | `pm2 start main.js --name foyer` | À utiliser uniquement si l'application n'est plus dans `pm2 status` |
+
+---
+
+## 5. Gestion d'Apache 2.4.67 (Reverse Proxy & HTTPS)
+
+Apache reçoit les requêtes externes sur `foyerlycee.stemariebeaucamps.fr` et les redirige vers Node.js.
+
+- **Fichier de configuration du site** :  
+  `/etc/apache2/sites-available/001-foyerlycee.stemariebeaucamps.fr.conf`
+- **Vérifier l'état d'Apache** : `systemctl status apache2`
+- **Tester la syntaxe avant redémarrage** : `apache2ctl configtest` *(Doit afficher `Syntax OK`)*
+- **Recharger la configuration Apache** : `systemctl reload apache2`
+- **Consulter les erreurs Apache** : `tail -f /var/log/apache2/error.log`
+- **Vérifier le certificat HTTPS (SSL)** : `certbot certificates`
+`
