@@ -1,3 +1,6 @@
+/* ==========================================================================
+   1. Tableau principal & champs de scan
+   ========================================================================== */
 th {
     text-align: center;
 }
@@ -6,48 +9,282 @@ th {
     background-color: cadetblue;
 }
 
-.modal-table {
-    width: 100%;
-    table-layout: fixed;
-    border-collapse: collapse;
-}
-
-.modal-table td {
-    text-align: center;
-}
-
-.col-code-details { width: 20%; }
-.col-nom-details { width: 40%; }
-.col-statut-details { width: 40%; }
-
-.col-code-action { width: 15%; }
-.col-nom-action { width: 35%; }
-.col-statut-action { width: 35%; word-break: break-word; }
-.col-btn-action { width: 15%; padding: 4px; }
-
-.status-free {
-    color: green;
-}
-
-.btn-modal-action {
-    width: 100%;
-    font-size: 14px;
-}
-
-.btn-return {
-    background-color: #e74c3c;
-}
-
-.btn-borrow {
-    background-color: #2ecc71;
-}
-
 .cell-link {
     cursor: pointer;
     text-decoration: underline;
     color: #2980b9;
 }
 
-.btn-gestion {
-    margin-left: 10px;
+#code_bar,
+#code_objet {
+    height: 50px;
+    width: 150px;
+}
+
+label {
+    font-size: 3em;
+}
+
+.scan-fields {
+    margin-block: 3rem;
+}
+
+.field-group {
+    margin-block: 20px;
+}
+
+/* ==========================================================================
+   2. Grille des équipements (4 par ligne, dernière ligne centrée)
+   ========================================================================== */
+#activity.activity-grid {
+    --grid-gap: 24px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--grid-gap);
+    width: 100%;
+    max-width: 720px;
+    padding: 0;
+    box-sizing: border-box;
+    margin: 2rem auto;
+}
+
+#activity.activity-grid .imgAct {
+    box-sizing: border-box !important;
+    flex: 0 0 calc((100% - 3 * var(--grid-gap)) / 4) !important;
+    width: calc((100% - 3 * var(--grid-gap)) / 4) !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: auto !important;
+    aspect-ratio: 1 / 1;
+    margin: 0 !important;
+    padding: 0 !important;
+    object-fit: contain;
+    cursor: pointer;
+}
+
+/* ==========================================================================
+   3. Structure de la Pop-up (en-tête fixe + zone défilante)
+   ========================================================================== */
+#popup-body:not(.cache):not([hidden]):not([style*="display: none"]):not([style*="display:none"]) {
+    max-height: calc(85vh - 65px) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    overscroll-behavior: contain !important;
+    padding-top: 0 !important;
+}
+
+.modal-sticky-top {
+    flex-shrink: 0;
+    background-color: #ffffff;
+    padding: 10px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.modal-info-bar {
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    background-color: #ebf5fb;
+    color: #1f618d;
+    border: 1px solid #aed6f1;
+}
+
+.modal-info-bar.warning {
+    background-color: #fef9e7;
+    color: #9a7d0a;
+    border: 1px solid #f9e79f;
+}
+
+.modal-search {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 9px 12px;
+    font-size: 14px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.modal-search:focus {
+    border-color: #3498db;
+    box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.18);
+}
+
+.modal-scroll-zone {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    border: 1px solid #dce1e7;
+    border-radius: 8px;
+    background-color: #ffffff;
+}
+
+/* ==========================================================================
+   4. Tableau & contrôles internes de la Pop-up
+   ========================================================================== */
+.modal-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.modal-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background-color: #2c3e50;
+    color: #ffffff;
+    padding: 11px 8px;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: center;
+    border-bottom: 2px solid #1a252f;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+}
+
+.modal-table thead th.col-nom-details,
+.modal-table thead th.col-nom-action {
+    text-align: left;
+    padding-left: 14px;
+}
+
+.modal-table td {
+    padding: 10px 8px;
+    text-align: center;
+    border-bottom: 1px solid #edf2f7;
+    font-size: 13px;
+    color: #2c3e50;
+    vertical-align: middle;
+    word-break: break-word;
+}
+
+.modal-table td.td-left {
+    text-align: left;
+    padding-left: 14px;
+}
+
+.modal-table tbody tr:nth-child(even) {
+    background-color: #f8fafc;
+}
+
+.modal-table tbody tr:hover {
+    background-color: #eef6fc;
+}
+
+.modal-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.empty-row {
+    padding: 20px !important;
+    color: #7f8c8d !important;
+    font-style: italic;
+}
+
+/* Largeurs des colonnes (mode Détails vs mode Action) */
+.col-code-details   { width: 20%; }
+.col-nom-details    { width: 45%; }
+.col-statut-details { width: 35%; }
+
+.col-code-action    { width: 16%; }
+.col-nom-action     { width: 34%; }
+.col-statut-action  { width: 30%; }
+.col-btn-action     { width: 20%; }
+
+/* Badges (code, statut, compte à rebours) */
+.code-badge,
+.timer-badge {
+    display: inline-block;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.code-badge {
+    font-size: 12px;
+    font-weight: 600;
+    color: #34495e;
+    background-color: #edf2f7;
+    padding: 3px 8px;
+    border-radius: 4px;
+    border: 1px solid #dce1e7;
+}
+
+.badge-status {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.badge-free {
+    background-color: #eafaf1;
+    color: #1e8449;
+    border: 1px solid #a9dfbf;
+}
+
+.badge-busy {
+    background-color: #fdedec;
+    color: #b03a2e;
+    border: 1px solid #f5b7b1;
+}
+
+.timer-badge {
+    margin-left: 6px;
+    padding: 2px 7px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 700;
+    background-color: #ebf5fb;
+    color: #1f618d;
+    border: 1px solid #aed6f1;
+    vertical-align: middle;
+}
+
+.timer-badge.timer-warning {
+    background-color: #fef5e7;
+    color: #b9770e;
+    border-color: #f5cba7;
+}
+
+/* Boutons d'action dans la modale */
+.btn-modal-action {
+    width: 100%;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    border: none;
+    border-radius: 5px;
+    color: #ffffff;
+    cursor: pointer;
+    transition: background-color 0.15s, transform 0.1s;
+}
+
+.btn-modal-action:active {
+    transform: scale(0.97);
+}
+
+.btn-return {
+    background-color: #e74c3c;
+}
+
+.btn-return:hover {
+    background-color: #c0392b;
+}
+
+.btn-borrow {
+    background-color: #2ecc71;
+}
+
+.btn-borrow:hover {
+    background-color: #27ae60;
 }

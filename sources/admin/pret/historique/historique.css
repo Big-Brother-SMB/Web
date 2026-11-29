@@ -1,0 +1,170 @@
+/* ==========================================================================
+   1. Barre de filtres et recherche
+   ========================================================================== */
+.filter-container {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    background-color: #ffffff;
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    padding: 16px 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+}
+
+.filter-container input,
+.filter-container select {
+    height: 42px;
+    box-sizing: border-box;
+    font-family: inherit;
+    font-size: 14px;
+    line-height: 1.2;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    background-color: #ffffff;
+    color: #2c3e50;
+    outline: none;
+    margin: 0;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.filter-container input {
+    flex: 1;
+    min-width: 220px;
+    padding: 0 14px;
+}
+
+.filter-container select {
+    width: 220px;
+    flex-shrink: 0;
+    padding: 0 38px 0 14px;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%232c3e50' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    background-size: 14px;
+}
+
+.filter-container input:focus,
+.filter-container select:focus {
+    border-color: #3498db;
+    box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.2);
+}
+
+/* ==========================================================================
+   2. Tableau de l'historique
+   ========================================================================== */
+.historique-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    background-color: #ffffff;
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+}
+
+/* Largeurs fixes des 5 colonnes pour garantir l'alignement */
+.historique-table th:nth-child(1),
+.historique-table td:nth-child(1) { width: 20%; }
+
+.historique-table th:nth-child(2),
+.historique-table td:nth-child(2) { width: 20%; }
+
+.historique-table th:nth-child(3),
+.historique-table td:nth-child(3) { width: 16%; }
+
+.historique-table th:nth-child(4),
+.historique-table td:nth-child(4) { width: 16%; }
+
+.historique-table th:nth-child(5),
+.historique-table td:nth-child(5) { width: 28%; }
+
+.historique-table th {
+    background-color: #2c3e50;
+    color: #ffffff;
+    padding: 12px 10px;
+    text-align: center;
+    font-size: 14px;
+}
+
+.historique-table td {
+    padding: 10px;
+    text-align: center;
+    border-bottom: 1px solid #ecf0f1;
+    font-size: 14px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.historique-table tbody tr:nth-child(even) {
+    background-color: #f9fbfc;
+}
+
+.badge-ongoing {
+    display: inline-block;
+    background-color: #fef9e7;
+    color: #b7950b;
+    border: 1px solid #f9e79f;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+/* ==========================================================================
+   3. Cellule et modale de commentaire
+   ========================================================================== */
+.comment-cell-content {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 6px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: background-color 0.15s, color 0.15s;
+}
+
+.comment-cell-content.has-comment {
+    color: #2c3e50;
+    font-weight: 500;
+}
+
+.comment-cell-content.no-comment {
+    color: #95a5a6;
+    font-style: italic;
+    font-size: 13px;
+}
+
+.comment-cell-content:hover {
+    background-color: #eaf2f8;
+    color: #2980b9;
+}
+
+#popup-body {
+    max-height: 65vh;
+    overflow-y: auto;
+}
+
+.modal-textarea {
+    width: 100%;
+    min-height: 110px;
+    box-sizing: border-box;
+    padding: 10px;
+    font-size: 14px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    resize: vertical;
+    outline: none;
+}
+
+.modal-textarea:focus {
+    border-color: #3498db;
+}

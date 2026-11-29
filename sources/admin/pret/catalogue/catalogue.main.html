@@ -1,5 +1,6 @@
 <h2>Gestion des Objets / Code-barres</h2>
 
+<!-- Formulaire d'ajout d'un nouvel objet -->
 <div class="add-container">
   <h3>Ajouter un nouvel objet</h3>
   <div class="add-line">
@@ -15,6 +16,12 @@
   </div>
 </div>
 
+<!-- Barre de recherche -->
+<div class="search-container">
+  <input type="text" id="search_catalogue" placeholder="Rechercher dans le catalogue (code ou nom)..." autocomplete="off">
+</div>
+
+<!-- Liste des objets du catalogue -->
 <table class="catalogue-table">
   <thead>
   <tr>
@@ -23,6 +30,5 @@
     <th class="col-actions">Actions</th>
   </tr>
   </thead>
-  <tbody id="tbody_catalogue">
-  </tbody>
+  <tbody id="tbody_catalogue"></tbody>
 </table>

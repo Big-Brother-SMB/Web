@@ -1,18 +1,25 @@
-        <br>
-        <table>
-            <thead>
-                <tr>
-                    <th colspan=5>Historique des Emprunts</th>
-                </tr>
-                <tr>
-                    <td>Nom</td>
-                    <td>Objet</td>
-                    <td>Début</td>
-                    <td>Fin</td>
-                    <td>Commentaire</td>
-                </tr>
-            </thead>
+<h2>Historique des Emprunts</h2>
 
-            <tbody id="tbody">
-            </tbody>
-        </table>
+<!-- Barre de recherche et filtre par statut -->
+<div class="filter-container">
+    <input type="text" id="search_historique" placeholder="Rechercher par nom ou objet..." autocomplete="off">
+    <select id="filter_statut">
+        <option value="all">Tous les emprunts</option>
+        <option value="ongoing">En cours uniquement</option>
+        <option value="done">Terminés uniquement</option>
+    </select>
+</div>
+
+<!-- Tableau de l'historique -->
+<table class="historique-table">
+    <thead>
+    <tr>
+        <th>Nom</th>
+        <th>Objet</th>
+        <th>Début</th>
+        <th>Fin</th>
+        <th>Commentaire</th>
+    </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+</table>

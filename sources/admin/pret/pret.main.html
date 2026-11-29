@@ -1,7 +1,10 @@
-<table id="table-emprunts">
+<h2>Gestion des Emprunts</h2>
+
+<!-- Tableau récapitulatif de l'état des équipements -->
+<table id="table-emprunts" class="main-table">
   <thead>
   <tr>
-    <th colspan="20">Emprunts en cours :</th>
+    <th colspan="20">Emprunts en cours</th>
   </tr>
   </thead>
   <tbody>
@@ -12,46 +15,60 @@
     <td class="name" colspan="5">Billard</td>
   </tr>
   <tr>
-    <td id="Arcade-Name" colspan="5">Libre</td>
-    <td id="Baby Foot 1-Name" colspan="5">Libre</td>
-    <td id="Baby Foot 2-Name" colspan="5">Libre</td>
-    <td id="Billard-Name" colspan="5">Libre</td>
+    <td id="Arcade-Name" colspan="5" class="status-cell">Libre</td>
+    <td id="Baby Foot 1-Name" colspan="5" class="status-cell">Libre</td>
+    <td id="Baby Foot 2-Name" colspan="5" class="status-cell">Libre</td>
+    <td id="Billard-Name" colspan="5" class="status-cell">Libre</td>
   </tr>
   <tr>
     <td class="name" colspan="4">Piano</td>
     <td class="name" colspan="4">Guitare</td>
     <td class="name" colspan="4">Batterie</td>
-    <td class="name" colspan="4" id="td-header-jeux">Jeux de société</td>
-    <td class="name" colspan="4" id="td-header-manuels">Manuels</td>
+    <td class="name clickable-header" colspan="4" id="td-header-jeux">Jeux de société</td>
+    <td class="name clickable-header" colspan="4" id="td-header-manuels">Manuels</td>
   </tr>
   <tr>
-    <td id="Piano-Name" colspan="4">Libre</td>
-    <td id="Guitare-Name" colspan="4">Libre</td>
-    <td id="Batterie-Name" colspan="4">Libre</td>
+    <td id="Piano-Name" colspan="4" class="status-cell">Libre</td>
+    <td id="Guitare-Name" colspan="4" class="status-cell">Libre</td>
+    <td id="Batterie-Name" colspan="4" class="status-cell">Libre</td>
     <td id="Jeux de société-Name" colspan="4" class="cell-link">Détails...</td>
     <td id="Manuels-Name" colspan="4" class="cell-link">Détails...</td>
   </tr>
   </tbody>
 </table>
-<br><br>
 
-<div class="autocomplete">
-  <input autocomplete="off" id="name" type="text" placeholder="Rechercher un utilisateur">
+<!-- Zone de sélection utilisateur et de scan code-barres -->
+<div class="card-container scan-panel">
+  <div class="scan-fields">
+    <div class="field-group autocomplete">
+      <input autocomplete="off" id="name" type="text" placeholder="Rechercher un utilisateur...">
+    </div>
+    <div class="field-group">
+      <label for="code_bar">Code carte : </label>
+      <input autocomplete="off" id="code_bar" type="text" maxlength="5">
+    </div>
+    <div class="field-group">
+      <label for="code_objet">Code objet : </label>
+      <input autocomplete="off" id="code_objet" type="text" maxlength="5">
+    </div>
+  </div>
 </div>
-<p class="code-label">Code carte : <input autocomplete="off" id="code_bar" type="text" maxlength="5"></p>
-<p class="code-label">Code objet : <input autocomplete="off" id="code_objet" type="text" maxlength="5" placeholder="Ex: 00123"></p>
 
-<div id="activity">
-  <img class="imgAct" src="/assets/emprunt/arcade.png" id="Arcade">
-  <img class="imgAct" src="/assets/emprunt/baby_foot1.png" id="Baby Foot 1">
-  <img class="imgAct" src="/assets/emprunt/baby_foot2.png" id="Baby Foot 2">
-  <img class="imgAct" src="/assets/emprunt/billard.png" id="Billard"><br>
-  <img class="imgAct" src="/assets/emprunt/piano.png" id="Piano">
-  <img class="imgAct" src="/assets/emprunt/guitare.png" id="Guitare">
-  <img class="imgAct" src="/assets/emprunt/batterie.png" id="Batterie">
-  <img class="imgAct" src="/assets/emprunt/cartes.png" id="Jeux de société"><br>
-  <img class="imgAct" src="/assets/emprunt/livre.png" id="Manuels">
+<!-- Grille interactive des équipements et catégories -->
+<div id="activity" class="activity-grid">
+  <img class="imgAct" src="/assets/emprunt/arcade.png" id="Arcade" title="Arcade" alt="Arcade">
+  <img class="imgAct" src="/assets/emprunt/baby_foot1.png" id="Baby Foot 1" title="Baby Foot 1" alt="Baby Foot 1">
+  <img class="imgAct" src="/assets/emprunt/baby_foot2.png" id="Baby Foot 2" title="Baby Foot 2" alt="Baby Foot 2">
+  <img class="imgAct" src="/assets/emprunt/billard.png" id="Billard" title="Billard" alt="Billard">
+  <img class="imgAct" src="/assets/emprunt/piano.png" id="Piano" title="Piano" alt="Piano">
+  <img class="imgAct" src="/assets/emprunt/guitare.png" id="Guitare" title="Guitare" alt="Guitare">
+  <img class="imgAct" src="/assets/emprunt/batterie.png" id="Batterie" title="Batterie" alt="Batterie">
+  <img class="imgAct" src="/assets/emprunt/cartes.png" id="Jeux de société" title="Jeux de société" alt="Jeux de société">
+  <img class="imgAct" src="/assets/emprunt/livre.png" id="Manuels" title="Manuels" alt="Manuels">
 </div>
-<br>
-<button id="historique" class="btn">Historique</button>
-<button id="btn_gestion_objets" class="btn btn-gestion">Gérer le Catalogue</button>
+
+<!-- Navigation secondaire -->
+<div class="footer-actions">
+  <button id="historique" class="btn btn-primary">Historique</button>
+  <button id="btn_gestion_objets" class="btn btn-secondary">Gérer le Catalogue</button>
+</div>
