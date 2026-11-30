@@ -30,17 +30,17 @@ Le projet repose sur une architecture **Fullstack JavaScript** légère et réac
 
 Pour comprendre, installer ou maintenir l'application, consulte les guides dédiés :
 
-1. **[📥 Guide d'Installation (`INSTALL.md`)](./INSTALL.md)** : Installer le projet sur ton ordinateur pour développer en local.
-2. **[🏗️ Architecture Technique (`ARCHITECTURE.md`)](./ARCHITECTURE.md)** : Comprendre comment fonctionnent le serveur, la base de données et les échanges de données.
-3. **[🛠️ Guide de Développement (`DEVELOPMENT.md`)](./DEVELOPMENT.md)** : Règles de code, gestion des branches Git et conventions de commits.
-4. **[⚙️ Guide d'Exploitation (`OPERATIONS.md`)](./OPERATIONS.md)** : Administrer le serveur `SMB-foyer`, déployer une mise à jour et gérer les sauvegardes.
-5. **[🚑 Dépannage (`TROUBLESHOOTING.md`)](./TROUBLESHOOTING.md)** : Résoudre les erreurs courantes en local ou en production.
+1. **[📥 Guide d'Installation (`INSTALL.md`)](./docs/INSTALL.md)** : Installer le projet sur ton ordinateur pour développer en local.
+2. **[🏗️ Architecture Technique (`ARCHITECTURE.md`)](./docs/ARCHITECTURE.md)** : Comprendre comment fonctionnent le serveur, la base de données et les échanges de données.
+3. **[🛠️ Guide de Développement (`DEVELOPMENT.md`)](./docs/DEVELOPMENT.md)** : Règles de code, gestion des branches Git et conventions de commits.
+4. **[⚙️ Guide d'Exploitation (`OPERATIONS.md`)](./docs/OPERATIONS.md)** : Administrer le serveur `SMB-foyer`, déployer une mise à jour et gérer les sauvegardes.
+5. **[🚑 Dépannage (`TROUBLESHOOTING.md`)](./Tdocs/ROUBLESHOOTING.md)** : Résoudre les erreurs courantes en local ou en production.
 
 ---
 
 ## 🚀 Démarrage rapide (Développeurs)
 
-Si ton environnement local est déjà installé (voir [`INSTALL.md`](./INSTALL.md)) :
+Si ton environnement local est déjà installé (voir [`INSTALL.md`](./docs/INSTALL.md)) :
 
 ```bash
 # 1. Récupérer la dernière version du code

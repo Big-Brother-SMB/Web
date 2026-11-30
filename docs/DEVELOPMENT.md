@@ -13,7 +13,7 @@ Pour éviter de casser le site ou de créer des conflits entre développeurs, su
    git checkout main
    git pull origin main
    ```
-2. **Créer une branche dédiée** : Ne travaille **jamais** directement sur `main`. Crée une branche selon les [conventions de nommage](#conventions-de-nommage) :
+2. **Créer une branche dédiée** : Ne travaille **jamais** directement sur `main`. Crée une branche selon les **conventions de nommage** :
    ```bash
    git checkout -b feature/nom-de-ta-fonction
    ```

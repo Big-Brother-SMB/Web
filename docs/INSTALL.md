@@ -80,4 +80,4 @@ Le serveur a besoin du fichier `code.json` pour démarrer. Comme il contient des
 3. Ouvre ton navigateur web à l'adresse :  
    👉 **`http://localhost:3000`**
 
-🎉 **Ton environnement local est prêt !** Lis maintenant le [`DEVELOPMENT.md`](./DEVELOPMENT.md) pour connaître les règles de contribution.
+🎉 **Ton environnement local est prêt !** Lis maintenant le [`DEVELOPMENT.md`](./docs/DEVELOPMENT.md) pour connaître les règles de contribution.
