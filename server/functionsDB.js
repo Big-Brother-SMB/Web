@@ -202,6 +202,14 @@ module.exports = class funcDB{
       })
     })
   }
+  static closeMidiSlot(semaine,creneau){
+    return new Promise((resolve,reject)=>{
+      db.run("UPDATE midi_info SET ouvert=4 WHERE semaine=? AND creneau=? AND ouvert=2",[semaine,creneau],function(err){
+        if(err) reject(err)
+        else resolve(this.changes)
+      })
+    })
+  }
   static listMidiDemandes(semaine,creneau){
     return new Promise(function(resolve, reject) {
       db.all("SELECT * FROM midi_list WHERE semaine=? and creneau=?",[semaine,creneau], (err, data) => {

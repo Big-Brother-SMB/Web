@@ -74,6 +74,11 @@ module.exports = class funcSocket{
         socket.on('getDataThisCreneau', async req => {
             try{
                 let info = await funcDB.getMidiInfo(req.w,req.j*2+req.h)
+                if(info){
+                    const times=funcDate.midiBookingTimes(req.w,req.j*2+req.h)
+                    info.booking_open=funcDate.isMidiBookingOpen(req.w,req.j*2+req.h)
+                    info.booking_closed=new Date()>=times.fermeture
+                }
                 socket.emit('getDataThisCreneau',info)
             }catch(e){console.error("fs7");}
         });
@@ -142,7 +147,7 @@ module.exports = class funcSocket{
             try{
                 let demande = await user.getMidiDemande(req.w,req.j*2+req.h)
                 let info = await funcDB.getMidiInfo(req.w,req.j*2+req.h)
-                if(demande.DorI!=true && info.ouvert==2){
+                if(demande.DorI!=true && info.ouvert==2 && funcDate.isMidiBookingOpen(req.w,req.j*2+req.h)){
                     await user.setMidiDemande(req.w,req.j*2+req.h,req.amis,false,false,req.sandwich)
                     socket.emit('setMyDemande',"ok")
                 }
@@ -155,7 +160,7 @@ module.exports = class funcSocket{
             try{
                 let demande = await user.getMidiDemande(req.w,req.j*2+req.h)
                 let info = await funcDB.getMidiInfo(req.w,req.j*2+req.h)
-                if(demande.DorI!=true && info.ouvert==2){
+                if(demande.DorI!=true && info.ouvert==2 && funcDate.isMidiBookingOpen(req.w,req.j*2+req.h)){
                     await user.delMidiDemande(req.w,req.j*2+req.h)
                     socket.emit('delMyDemande',"ok")
                 }
@@ -174,7 +179,8 @@ module.exports = class funcSocket{
                     }
                 })
                 let ami = await new User(req.uuidAmi)
-                if(hasPermission && (await ami.getMidiDemande(req.w,req.j*2+req.h)).DorI!=true){
+                let info = await funcDB.getMidiInfo(req.w,req.j*2+req.h)
+                if(hasPermission && info.ouvert==2 && funcDate.isMidiBookingOpen(req.w,req.j*2+req.h) && (await ami.getMidiDemande(req.w,req.j*2+req.h)).DorI!=true){
                     ami.sendNotif("Dépôt d'une demande",
                         "Votre demande a été déposé par " + await user.first_name + " " + await user.last_name,
                         '/assets/nav_bar/midi.png',
@@ -197,7 +203,8 @@ module.exports = class funcSocket{
                     }
                 })
                 let ami = await new User(req.uuidAmi)
-                if(hasPermission && (await ami.getMidiDemande(req.w,req.j*2+req.h)).DorI!=true){
+                let info = await funcDB.getMidiInfo(req.w,req.j*2+req.h)
+                if(hasPermission && info.ouvert==2 && funcDate.isMidiBookingOpen(req.w,req.j*2+req.h) && (await ami.getMidiDemande(req.w,req.j*2+req.h)).DorI!=true){
                     ami.sendNotif("Suppression d'une demande",
                         "Votre demande a été supprimé par " + await user.first_name + " " + await user.last_name,
                         '/assets/nav_bar/midi.png',
@@ -220,7 +227,8 @@ module.exports = class funcSocket{
                     }
                 })
                 let ami = await new User(req.uuidAmi)
-                if(hasPermission && (await ami.getMidiDemande(req.w,req.j*2+req.h)).DorI!=true){
+                let info = await funcDB.getMidiInfo(req.w,req.j*2+req.h)
+                if(hasPermission && info.ouvert==2 && funcDate.isMidiBookingOpen(req.w,req.j*2+req.h) && (await ami.getMidiDemande(req.w,req.j*2+req.h)).DorI!=true){
                     ami.sendNotif("Dépôt d'une demande",
                         "Votre demande a été modifié par " + await user.first_name + " " + await user.last_name,
                         '/assets/nav_bar/midi.png',
@@ -415,6 +423,9 @@ module.exports = class funcSocket{
                     for (let h = 0; h < 2; h++) {
                         let info = await info_horaire[j][h]
                         if(info==undefined) info={prio:[]}
+                        const times=funcDate.midiBookingTimes(req.w,j*2+h)
+                        info.booking_open=funcDate.isMidiBookingOpen(req.w,j*2+h)
+                        info.booking_closed=new Date()>=times.fermeture
                         info_horaire[j][h] = info
                         my_demande[j][h] = await my_demande[j][h]
                         list_demandes[j][h] = await list_demandes[j][h]

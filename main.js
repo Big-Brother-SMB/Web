@@ -27,6 +27,7 @@ const UserSelect = require('./server/UserSelect.js')
 const init_DB = require('./server/initDB.js')
 const generatePage = require('./server/generatePage.js')
 const funcDate = require('./server/functionsDate.js')
+const midiAutomation = require('./server/midiAutomation.js')
 
 console.log("start")
 
@@ -100,6 +101,7 @@ let db = new sqlite3.Database(path.join(__dirname,"..","main.db"), err => {
   User.setDB(db)
   funcDB.setDB(db)
   UserSelect.setDB(db)
+  midiAutomation.start()
 
   server = http.createServer(async function (req, res) {
     if (req.url == '/connexion/apigoogle') {

@@ -43,4 +43,37 @@ module.exports = class funcDate{
     date_in_ms+= (h-nowDate.getHours())*3600000 + (min-nowDate.getMinutes())*60000 + (s-nowDate.getSeconds())*1000
     return new Date(date_in_ms);
   }
+
+  static midiDayDate(week,creneau){
+    if(!Number.isInteger(week) || !Number.isInteger(creneau) || creneau<0 || creneau>7){
+      throw new RangeError("Invalid lunch week or slot")
+    }
+
+    const jour=Math.floor(creneau/2)+1
+    const jourDeSemaine=jour>2 ? jour+1 : jour
+    const date=this.generedDate(week,jourDeSemaine,12,0,0)
+    date.setHours(0,0,0,0)
+    return date
+  }
+
+  static midiBookingTimes(week,creneau){
+    const serviceDate=this.midiDayDate(week,creneau)
+    const joursAvantLundi=[0,1,3,4][Math.floor(creneau/2)]
+    const lundi=new Date(serviceDate)
+    lundi.setDate(lundi.getDate()-joursAvantLundi)
+
+    const ouverture=new Date(lundi)
+    ouverture.setDate(ouverture.getDate()-3)
+    ouverture.setHours(18,0,0,0)
+
+    const fermeture=new Date(serviceDate)
+    fermeture.setHours(0,1,0,0)
+    return {ouverture,fermeture}
+  }
+
+  static isMidiBookingOpen(week,creneau,now=new Date()){
+    if(!Number.isInteger(creneau) || creneau<0 || creneau>7) return false
+    const {ouverture,fermeture}=this.midiBookingTimes(week,creneau)
+    return now>=ouverture && now<fermeture
+  }
 }

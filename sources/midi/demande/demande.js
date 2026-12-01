@@ -265,6 +265,39 @@ export async function init(common){
         */
         let listUsers = await common.socketAsync('getListUserName',null)
         let listAmisBrut = await common.socketAsync('getAmis',null)
+
+        if(info.ouvert==4 || info.booking_closed){
+            document.querySelector(".doubleListe").classList.add("cache")
+            document.getElementById("attentionAmis").classList.add("cache")
+            document.getElementById("sandwich").classList.add("cache")
+            document.getElementById("DIVdepot").classList.add("cache")
+            document.getElementById("DIVmodif").classList.add("cache")
+            document.getElementById("DIVinscrit").classList.add("cache")
+            document.getElementById("DIVresultat").classList.remove("cache")
+
+            document.getElementById("info").textContent=day[j]+" à "+(h+11)+"h — réservations closes"
+            const statut=document.getElementById("resultatStatut")
+            const avec=document.getElementById("resultatAvec")
+            if(info.ouvert!=4){
+                statut.textContent="La sélection automatique est en cours. Revenez dans un instant."
+                avec.textContent=""
+            }else if(my_demande && my_demande.DorI==true){
+                statut.textContent="Vous êtes inscrit."
+                const inscrits=listDemandes.filter(e=>e.DorI==true)
+                const noms=inscrits.map(e=>{
+                    const eleve=listUsers.find(u=>u.uuid===e.uuid)
+                    return eleve ? common.name(eleve.first_name,eleve.last_name) : ""
+                }).filter(Boolean)
+                avec.textContent="Élèves acceptés sur ce créneau : "+noms.join(", ")
+            }else if(my_demande && Object.keys(my_demande).length>0){
+                statut.textContent="Vous n’êtes pas inscrit à ce créneau."
+                avec.textContent=""
+            }else{
+                statut.textContent="Vous n'aviez pas déposé de demande pour ce créneau."
+                avec.textContent=""
+            }
+            return
+        }
     
         //créer la liste d'amis global
         let listAmis=[]

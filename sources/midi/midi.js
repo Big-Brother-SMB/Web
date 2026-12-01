@@ -40,6 +40,9 @@ export async function init(common){
     let inscrits = [];
     let inscrit = []
 
+    let bookingOpen = []
+    let bookingClosed = []
+
     for (let j = 0; j < 4; j++) {
         bouton[j] = []
         placesTotal[j] = []
@@ -58,6 +61,8 @@ export async function init(common){
         ouvert[j] = [0, 0]
         cout[j] = [1, 1]
         msg[j] = ["",""]
+        bookingOpen[j] = [false,false]
+        bookingClosed[j] = [false,false]
         for (let h = 0; h < 2; h++) {
             bouton[j][h] = document.getElementById("" + j + h)
             bouton[j][h].onclick = function () { select(j, h) };
@@ -109,6 +114,8 @@ export async function init(common){
                 } else {
                     ouvert[j][h] = info_horaire.ouvert
                 }
+                bookingOpen[j][h] = info_horaire.booking_open === true
+                bookingClosed[j][h] = info_horaire.booking_closed === true
 
                 if (info_horaire.cout != null) {
                     cout[j][h] = parseFloat(info_horaire.cout)
@@ -269,12 +276,21 @@ export async function init(common){
                 text += "<br><rouge>[DEMANDE NON VALIDE]</rouge>"
             }
         }
+        if(ouvert[j][h]===2 && !bookingOpen[j][h] && !bookingClosed[j][h]){
+            text = "Réservations ouvertes vendredi à 18h"
+            bouton[j][h].className = "case midi default"
+        }else if(bookingClosed[j][h] && ouvert[j][h]!==4){
+            text = "Réservations closes<br>Résultats en cours"
+            bouton[j][h].className = "case midi red"
+        }
         bouton[j][h].innerHTML = text;
     }
 
     function select(j, h) {
         const hInv = h==0?1:0
-        if(ouvert[j][h] == 2 && !demande[j][hInv] && !inscrit[j][hInv]){
+        if(ouvert[j][h] == 2 && bookingOpen[j][h] && !demande[j][hInv] && !inscrit[j][hInv]){
+            common.loadpage("/midi/demande?j="+j+"&h="+h+"&w="+week)
+        }else if((ouvert[j][h] == 4 || bookingClosed[j][h]) && (ouvert[j][h] == 4 || ouvert[j][h] == 2)){
             common.loadpage("/midi/demande?j="+j+"&h="+h+"&w="+week)
         }
     }
