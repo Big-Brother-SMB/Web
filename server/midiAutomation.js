@@ -10,7 +10,7 @@ async function run(){
 
   try{
     const currentWeek=funcDate.actualWeek
-    for(const week of [currentWeek-1,currentWeek]){
+    for(const week of [currentWeek-1,currentWeek,currentWeek+1]){
       for(let creneau=0;creneau<8;creneau++){
         try{
           const info=await funcDB.getMidiInfo(week,creneau)
@@ -43,14 +43,15 @@ function scheduleNextRun(){
   nextRun.setSeconds(0,0)
   nextRun.setMinutes(nextRun.getMinutes()+1)
 
-  setTimeout(async ()=>{
-    await run()
+  setTimeout(()=>{
+    run()
     scheduleNextRun()
   },nextRun-new Date())
 }
 
 module.exports = {
   start(){
-    run().finally(scheduleNextRun)
+    run()
+    scheduleNextRun()
   }
 }

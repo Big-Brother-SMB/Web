@@ -63,11 +63,13 @@ module.exports = class funcDate{
     lundi.setDate(lundi.getDate()-joursAvantLundi)
 
     const ouverture=new Date(lundi)
-    ouverture.setDate(ouverture.getDate()-3)
-    ouverture.setHours(18,0,0,0)
+    ouverture.setDate(ouverture.getDate()-7)
+    ouverture.setHours(0,0,0,0)
 
+    const joursAvantFermeture=[3,1,2,1][Math.floor(creneau/2)]
     const fermeture=new Date(serviceDate)
-    fermeture.setHours(0,1,0,0)
+    fermeture.setDate(fermeture.getDate()-joursAvantFermeture)
+    fermeture.setHours(15,0,0,0)
     return {ouverture,fermeture}
   }
 

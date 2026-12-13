@@ -280,20 +280,20 @@ export async function init(common){
             const avec=document.getElementById("resultatAvec")
             if(info.ouvert!=4){
                 statut.textContent="La sélection automatique est en cours. Revenez dans un instant."
+                statut.style.color=""
                 avec.textContent=""
             }else if(my_demande && my_demande.DorI==true){
                 statut.textContent="Vous êtes inscrit."
+                statut.style.color="green"
                 const inscrits=listDemandes.filter(e=>e.DorI==true)
                 const noms=inscrits.map(e=>{
                     const eleve=listUsers.find(u=>u.uuid===e.uuid)
                     return eleve ? common.name(eleve.first_name,eleve.last_name) : ""
                 }).filter(Boolean)
                 avec.textContent="Élèves acceptés sur ce créneau : "+noms.join(", ")
-            }else if(my_demande && Object.keys(my_demande).length>0){
-                statut.textContent="Vous n’êtes pas inscrit à ce créneau."
-                avec.textContent=""
             }else{
-                statut.textContent="Vous n'aviez pas déposé de demande pour ce créneau."
+                statut.textContent="Vous n’êtes pas inscrit à ce créneau."
+                statut.style.color="red"
                 avec.textContent=""
             }
             return
