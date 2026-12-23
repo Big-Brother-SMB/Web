@@ -32,6 +32,13 @@ console.log("start")
 
 const jsonObj = JSON.parse(fs.readFileSync(path.join(__dirname,"..","code.json")));
 const address = jsonObj.address
+const isLocal = (() => {
+  try {
+    return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(address).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+})();
 const VAPID_PUBLIC_KEY = jsonObj.vapidPublicKey
 const oauth2Client = new google.auth.OAuth2(
   jsonObj.client_id,
@@ -213,24 +220,35 @@ let db = new sqlite3.Database(path.join(__dirname,"..","main.db"), err => {
         file = file.replace('{{VERSION}}', appVersion);
       }
 
-      try{
-        if(!req.url.startsWith('/asso/post_image/') && !req.url.startsWith('/profile_picture/') && (extName =='.jpg' || extName == '.png' || extName == '.ico' || extName == '.ttf' || extName == '.svg' || extName == '.gif' || extName == '.mp4')){
-          res.writeHead(200, {'Content-Type': mimeTypesFunc(extName),'Cache-Control':'public, max-age=604800'});//604800sec = 7jours | 604800
+      try {
+        if (!req.url.startsWith('/asso/post_image/') && !req.url.startsWith('/profile_picture/') && (extName == '.jpg' || extName == '.png' || extName == '.ico' || extName == '.ttf' || extName == '.svg' || extName == '.gif' || extName == '.mp4')) {
+          res.writeHead(200, {
+            'Content-Type': mimeTypesFunc(extName),
+            'Cache-Control': isLocal ? 'no-store' : 'public, max-age=604800'
+          }); // 604800sec = 7jours en prod
           res.write(file, 'binary');
           res.end();
-        }else if(extName =='.html' || extName == '.css' || extName == '.js'){
-          if(!err404){
-            res.writeHead(200, {'Content-Type': mimeTypesFunc(extName),'Cache-Control':'public, max-age=43200'});//sec = 12h | 43200
+        } else if (extName == '.html' || extName == '.css' || extName == '.js') {
+          if (!err404) {
+            res.writeHead(200, {
+              'Content-Type': mimeTypesFunc(extName),
+              'Cache-Control': isLocal ? 'no-store' : 'public, max-age=43200'
+            }); // 43200sec = 12h en prod
             res.end(file);
-          }else {
+          } else if (isLocal) {
+            res.writeHead(404, { 'Cache-Control': 'no-store' });
+            res.end(file);
+          } else {
             res.writeHead(404);
             res.end(file);
           }
-        }else{
-          res.writeHead(200, {'Content-Type': mimeTypesFunc(extName)});
+        } else {
+          const headers = { 'Content-Type': mimeTypesFunc(extName) };
+          if (isLocal) headers['Cache-Control'] = 'no-store';
+          res.writeHead(200, headers);
           res.end(file);
         }
-      }catch(e){console.error(e);console.error("error:main 2");}
+      } catch (e) { console.error(e); console.error("error:main 2"); }
     }
   }).listen(3000);
   
