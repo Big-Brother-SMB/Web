@@ -1,0 +1,393 @@
+@import url("/share/repas.css");
+
+.carte-hub [hidden] {
+  display: none;
+}
+
+.carte-hub {
+  container-type: inline-size;
+}
+
+.carte-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.carte-hub .btn {
+  min-height: 2.75rem;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.carte-hub .carte-nav-button {
+  font-size: clamp(0.9rem, 2.2vw, 1.1rem);
+}
+
+.carte-feedback {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 2;
+  max-height: 30vh;
+  margin-bottom: 1rem;
+  overflow: auto;
+}
+
+.carte-feedback:empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.carte-toolbar,
+.carte-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.carte-toolbar {
+  justify-content: space-between;
+}
+
+.carte-period {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.carte-field {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.carte-hub .carte-field input,
+.carte-hub .carte-field select {
+  width: 100%;
+  min-height: 2.75rem;
+  font-weight: 400;
+}
+
+.carte-field-wide {
+  flex: 1 1 15rem;
+}
+
+.carte-form-actions .repas-check {
+  min-height: 2.75rem;
+}
+
+.carte-hub .carte-calendar-title {
+  margin-bottom: 0.75rem;
+}
+
+#menuGrid6w {
+  --calendar-line: color-mix(in srgb, var(--repas-border) 52%, var(--repas-surface));
+}
+
+.carte-week {
+  margin-bottom: 0.9rem;
+  border: 1px solid var(--calendar-line);
+  border-radius: 12px;
+  background: var(--repas-surface);
+}
+
+.carte-week-header {
+  justify-content: space-between;
+  padding: 0.45rem 0.8rem;
+  border-bottom: 1px solid var(--calendar-line);
+  border-radius: 11px 11px 0 0;
+  background: var(--repas-field);
+}
+
+#main .carte-week-header h3 {
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: var(--repas-heading);
+  font-size: 1.05rem;
+  line-height: 1.25;
+}
+
+.carte-calendar-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2rem;
+  padding: 0.2rem 0.45rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--repas-heading);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.carte-calendar-action:hover,
+.carte-option-menu[open] > summary {
+  background: color-mix(in srgb, var(--repas-accent) 10%, var(--repas-field));
+}
+
+.carte-calendar-action:focus-visible {
+  outline: 2px solid var(--repas-accent);
+  outline-offset: 2px;
+}
+
+.carte-calendar-icon {
+  width: 2rem;
+  padding: 0;
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.carte-week-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-radius: 0 0 11px 11px;
+}
+
+.carte-day {
+  min-width: 0;
+  padding: 0.4rem 0.75rem 0.55rem;
+  overflow-wrap: anywhere;
+}
+
+.carte-day + .carte-day {
+  border-inline-start: 1px solid var(--calendar-line);
+}
+
+@container (width < 54rem) {
+  .carte-week-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .carte-day:nth-child(odd) { border-inline-start: 0; }
+  .carte-day:nth-child(n + 3) { border-top: 1px solid var(--calendar-line); }
+}
+
+@container (width < 32rem) {
+  .carte-week-grid { grid-template-columns: minmax(0, 1fr); }
+  .carte-day + .carte-day {
+    border-inline-start: 0;
+    border-top: 1px solid var(--calendar-line);
+  }
+  .carte-week-header { gap: 0 0.5rem; }
+}
+
+.carte-day-heading {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  margin-bottom: 0.2rem;
+}
+
+.carte-day-title {
+  margin: 0;
+  border: 0;
+  background: none;
+  backdrop-filter: none;
+  color: var(--repas-heading);
+  font-size: 0.99rem;
+  text-shadow: none;
+}
+
+.carte-day-title time {
+  margin-inline-start: 0.25em;
+  color: var(--repas-muted);
+  font-size: 0.85rem;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.carte-day-empty,
+.carte-day-info {
+  padding-block: 0.2rem 0.35rem;
+  font-size: 0.85rem;
+}
+
+.carte-day-empty,
+.carte-hub .carte-muted {
+  color: var(--repas-muted);
+}
+
+.carte-day-info {
+  color: var(--repas-error-text);
+  font-weight: 600;
+}
+
+.carte-option-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.carte-option {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.35rem;
+  padding-block: 0.4rem;
+}
+
+.carte-option + .carte-option {
+  border-top: 1px solid var(--calendar-line);
+}
+
+.carte-option-label {
+  min-width: 0;
+}
+
+.carte-option-name {
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.carte-option-meta {
+  margin-top: 0.2rem;
+  color: var(--repas-muted);
+  font-size: 0.82rem;
+}
+
+.carte-option-status {
+  display: inline-block;
+  margin-inline-start: 0.15rem;
+  padding-inline: 0.3rem;
+  border-radius: 4px;
+  background: var(--repas-field);
+  color: var(--repas-heading);
+}
+
+.carte-option-menu {
+  position: relative;
+  flex: none;
+}
+
+.carte-option-menu > summary {
+  list-style: none;
+}
+
+.carte-option-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.carte-option-actions {
+  position: absolute;
+  z-index: 3;
+  inset-inline-end: 0;
+  top: calc(100% + 0.2rem);
+  min-width: 9rem;
+  padding: 0.25rem;
+  border: 1px solid var(--calendar-line);
+  border-radius: 8px;
+  background: var(--repas-surface);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
+}
+
+.carte-option-actions button {
+  display: block;
+  width: 100%;
+  min-height: 2rem;
+  padding: 0.35rem 0.6rem;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--repas-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+}
+
+.carte-option-actions button:hover {
+  background: var(--repas-field);
+}
+
+.carte-option-actions .carte-option-delete {
+  color: var(--repas-error-text);
+}
+
+.carte-day-duplicate {
+  margin-top: 0.15rem;
+  padding-inline: 0;
+  text-decoration: underline;
+  text-underline-offset: 0.17em;
+}
+
+@media (pointer: coarse) {
+  .carte-calendar-action,
+  .carte-option-actions button {
+    min-height: 2.75rem;
+  }
+
+  .carte-calendar-icon {
+    width: 2.75rem;
+  }
+}
+
+.carte-table-box {
+  border-radius: 8px;
+}
+
+.carte-form + .carte-table-box,
+.carte-link-box {
+  margin-top: 0.85rem;
+}
+
+.carte-table-box .repas-table {
+  min-width: 20rem;
+}
+
+#closureLogsBox .repas-table {
+  min-width: 43rem;
+}
+
+#tokensList .repas-table {
+  min-width: 34rem;
+}
+
+.carte-link-box code {
+  flex: 1 1 15rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+@media (601px <= width <= 1000px) {
+  header:has(.repas-page-title) :is(#logo, .menu_img_a, .menu_img) {
+    height: 4rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .carte-tabs {
+    gap: 0.35rem;
+  }
+
+  .carte-hub .carte-nav-button {
+    padding-inline: 0.35rem;
+  }
+
+  .carte-period {
+    width: 100%;
+  }
+
+  .carte-period + .repas-row {
+    width: 100%;
+  }
+
+  .carte-period + .repas-row .btn {
+    flex: 1 1 auto;
+  }
+
+  .carte-form > .carte-field {
+    flex: 1 1 9rem;
+  }
+
+  .carte-form > .carte-field-wide {
+    flex-basis: 100%;
+  }
+}

@@ -1,0 +1,107 @@
+<div class="repas carte-hub">
+  <nav class="carte-tabs" aria-label="Gestion des repas">
+    <button type="button" class="btn repas-secondary carte-nav-button" data-tab="menus" aria-controls="tab-menus" aria-pressed="true">Menus</button>
+    <button type="button" class="btn repas-secondary carte-nav-button" data-tab="clotures" aria-controls="tab-clotures" aria-pressed="false">Fermetures et clôtures</button>
+    <button type="button" class="btn repas-secondary carte-nav-button" data-tab="acces" aria-controls="tab-acces" aria-pressed="false">Accès restauration</button>
+  </nav>
+
+  <div id="carteMsg" class="repas-notice carte-feedback" role="status"></div>
+
+  <section id="tab-menus" aria-label="Menus">
+    <div class="repas-panel carte-toolbar">
+      <div class="carte-period" role="group" aria-label="Début de la période">
+        <button type="button" id="btnPrev6w" class="btn repas-secondary" aria-label="Reculer d’une semaine">←</button>
+        <label class="carte-field" for="startMondayInput">Premier lundi
+          <input type="date" id="startMondayInput">
+        </label>
+        <button type="button" id="btnNext6w" class="btn repas-secondary" aria-label="Avancer d’une semaine">→</button>
+      </div>
+      <div class="repas-row">
+        <button type="button" id="btnRefreshMenus" class="btn repas-secondary">Actualiser</button>
+        <button type="button" id="btnDownloadCsvTpl" class="btn repas-secondary">Modèle CSV</button>
+        <button type="button" id="btnImportCsv" class="btn repas-primary">Importer un CSV</button>
+        <input type="file" id="csvFileInput" accept=".csv,text/csv" hidden>
+      </div>
+    </div>
+
+    <section class="repas-panel" aria-labelledby="carteOptionTitle">
+      <h2 id="carteOptionTitle">Ajouter un choix</h2>
+      <form id="optionForm" class="carte-form">
+        <input type="hidden" id="optId">
+        <label class="carte-field" for="optDate">Date
+          <input type="date" id="optDate" required>
+        </label>
+        <label class="carte-field" for="optCat">Catégorie
+          <select id="optCat">
+            <option value="PLAT">Plat</option>
+            <option value="SANDWICH">Sandwich</option>
+          </select>
+        </label>
+        <label class="carte-field carte-field-wide" for="optNom">Nom du choix
+          <input type="text" id="optNom" required>
+        </label>
+        <div class="repas-row carte-form-actions">
+          <label class="repas-check"><input type="checkbox" id="optActif" checked> Actif</label>
+          <button type="submit" class="btn repas-primary">Enregistrer</button>
+          <button type="button" id="btnCancelEdit" class="btn repas-secondary" hidden>Annuler</button>
+        </div>
+      </form>
+    </section>
+
+    <section aria-labelledby="carteCalendarTitle">
+      <h2 id="carteCalendarTitle" class="carte-calendar-title">Menus sur six semaines</h2>
+      <div id="menuGrid6w" aria-busy="true">
+        <p class="carte-muted">Chargement des menus…</p>
+      </div>
+    </section>
+  </section>
+
+  <section id="tab-clotures" aria-label="Fermetures et clôtures" hidden>
+    <section class="repas-panel" aria-labelledby="carteClosuresTitle">
+      <h2 id="carteClosuresTitle">Jours fériés et fermetures</h2>
+      <form id="fermetureForm" class="carte-form">
+        <label class="carte-field" for="fermetureDate">Date
+          <input type="date" id="fermetureDate" required>
+        </label>
+        <label class="carte-field carte-field-wide" for="fermetureMotif">Motif
+          <input type="text" id="fermetureMotif">
+        </label>
+        <button type="submit" class="btn repas-primary">Ajouter</button>
+      </form>
+      <div id="fermeturesList" class="carte-table-box repas-table-scroll" role="region" aria-labelledby="carteClosuresTitle" tabindex="0"></div>
+    </section>
+
+    <section class="repas-panel" aria-labelledby="carteManualTitle">
+      <h2 id="carteManualTitle">Clôture manuelle</h2>
+      <form id="manualCloseForm" class="carte-form">
+        <label class="carte-field" for="manualCloseDate">Date
+          <input type="date" id="manualCloseDate" required>
+        </label>
+        <button type="submit" class="btn repas-danger">Clôturer</button>
+      </form>
+    </section>
+
+    <section class="repas-panel" aria-labelledby="carteHistoryTitle">
+      <h2 id="carteHistoryTitle">Historique des clôtures</h2>
+      <div id="closureLogsBox" class="carte-table-box repas-table-scroll" role="region" aria-labelledby="carteHistoryTitle" tabindex="0"></div>
+    </section>
+  </section>
+
+  <section id="tab-acces" aria-label="Accès restauration" hidden>
+    <section class="repas-panel" aria-labelledby="carteNewLinkTitle">
+      <h2 id="carteNewLinkTitle">Nouveau lien</h2>
+      <form id="tokenForm" class="carte-form">
+        <label class="carte-field carte-field-wide" for="tokenLabelInput">Libellé
+          <input type="text" id="tokenLabelInput" placeholder="Ex. Cuisine">
+        </label>
+        <button type="submit" class="btn repas-primary">Créer un lien</button>
+      </form>
+      <div id="newTokenBox" class="repas-notice repas-warning carte-link-box repas-row" hidden></div>
+    </section>
+
+    <section class="repas-panel" aria-labelledby="carteLinksTitle">
+      <h2 id="carteLinksTitle">Liens d’accès</h2>
+      <div id="tokensList" class="carte-table-box repas-table-scroll" role="region" aria-labelledby="carteLinksTitle" tabindex="0"></div>
+    </section>
+  </section>
+</div>

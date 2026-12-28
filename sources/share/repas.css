@@ -1,0 +1,293 @@
+body:where(:has(.repas)) {
+  --repas-page: #f4f6f9;
+  --repas-surface: #fff;
+  --repas-field: #f4f6f9;
+  --repas-border: #b6c4d2;
+  --repas-text: #1d2b37;
+  --repas-heading: #004155;
+  --repas-muted: #526476;
+  --repas-button: #3d546e;
+  --repas-primary: #004155;
+  --repas-accent: #007ca3;
+  --repas-danger: #9e2a2b;
+  --repas-success-bg: #e4f4e9;
+  --repas-success-border: #8cbe9d;
+  --repas-success-text: #155734;
+  --repas-warning-bg: #fff3d4;
+  --repas-warning-border: #d3ab52;
+  --repas-warning-text: #694700;
+  --repas-error-bg: #fbe9e9;
+  --repas-error-border: #d9a1a1;
+  --repas-error-text: #852629;
+  --repas-color-scheme: light;
+  background-color: var(--repas-page);
+}
+
+.repas {
+  box-sizing: border-box;
+  max-width: 76rem;
+  margin-inline: auto;
+  padding: clamp(0.75rem, 3vw, 2rem);
+  color: var(--repas-text);
+  text-align: left;
+}
+
+.repas *, .repas *::before, .repas *::after {
+  box-sizing: border-box;
+}
+
+.repas p, #main .repas p {
+  margin: 0;
+  color: inherit;
+  font-size: 1rem;
+  text-align: inherit;
+}
+
+.repas h2, .repas h3 {
+  margin: 0;
+  color: var(--repas-heading);
+  line-height: 1.2;
+}
+
+.repas h2 { font-size: 1.5rem; }
+.repas h3 { font-size: 1.2rem; }
+
+.repas .repas-panel {
+  min-width: 0;
+  margin-bottom: 1rem;
+  padding: clamp(0.75rem, 2vw, 1.25rem);
+  background: var(--repas-surface);
+  border: 1px solid var(--repas-border);
+  border-radius: 12px;
+}
+
+.repas .repas-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.repas .repas-panel > :is(h2, h3) {
+  margin-bottom: 0.75rem;
+}
+
+.repas .btn {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  width: auto;
+  min-height: 2.5rem;
+  height: auto;
+  margin: 0;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--repas-button);
+  border-radius: 20px;
+  background: var(--repas-button);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  text-transform: none;
+  white-space: normal;
+}
+
+.repas .btn:hover:not(:disabled) {
+  filter: brightness(1.13);
+}
+
+.repas .btn.repas-secondary {
+  border-color: var(--repas-border);
+  background: var(--repas-field);
+  color: var(--repas-heading);
+}
+
+.repas .btn.repas-primary,
+.repas .btn[aria-pressed="true"] {
+  border-color: var(--repas-accent);
+  background: var(--repas-primary);
+  color: white;
+}
+
+.repas .btn.repas-danger {
+  border-color: var(--repas-danger);
+  background: var(--repas-danger);
+}
+
+.repas .btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.repas :is(button, input, select, a, [tabindex]):focus-visible {
+  outline: 2px solid var(--repas-accent);
+  outline-offset: 2px;
+}
+
+.repas label {
+  color: var(--repas-text);
+  font-size: 1rem;
+}
+
+.repas :is(input[type="date"], input[type="text"], select) {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.5rem;
+  height: auto;
+  margin: 0;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--repas-border);
+  border-radius: 8px;
+  background-color: var(--repas-field);
+  color: var(--repas-text);
+  color-scheme: var(--repas-color-scheme);
+  font: inherit;
+}
+
+.repas input::placeholder { color: var(--repas-muted); }
+
+.repas :is(input[type="checkbox"], input[type="radio"]) {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  accent-color: var(--repas-accent);
+}
+
+.repas .repas-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.repas .repas-notice, .repas .repas-badge {
+  border: 1px solid var(--repas-notice-border, var(--repas-border));
+  background: var(--repas-notice-bg, var(--repas-field));
+  color: var(--repas-notice-text, var(--repas-heading));
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.repas .repas-notice {
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+}
+
+.repas .repas-badge {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.2rem 0.55rem;
+  border-radius: 8px;
+  font-size: 0.875rem;
+}
+
+.repas-success {
+  --repas-notice-bg: var(--repas-success-bg);
+  --repas-notice-border: var(--repas-success-border);
+  --repas-notice-text: var(--repas-success-text);
+}
+
+.repas-warning {
+  --repas-notice-bg: var(--repas-warning-bg);
+  --repas-notice-border: var(--repas-warning-border);
+  --repas-notice-text: var(--repas-warning-text);
+}
+
+.repas-error {
+  --repas-notice-bg: var(--repas-error-bg);
+  --repas-notice-border: var(--repas-error-border);
+  --repas-notice-text: var(--repas-error-text);
+}
+
+.repas .repas-muted { color: var(--repas-muted); }
+
+.repas .repas-table-scroll {
+  overflow-x: auto;
+}
+
+.repas .repas-table {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  font-size: 1rem;
+  text-align: left;
+}
+
+.repas .repas-table :is(th, td) {
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--repas-border);
+  overflow-wrap: anywhere;
+}
+
+.repas .repas-table :is(thead, tfoot) {
+  background: var(--repas-button);
+  color: white;
+}
+
+.repas .repas-table thead tr:first-child { font-size: inherit; }
+
+.repas .repas-table tbody td {
+  background: var(--repas-surface);
+  color: var(--repas-text);
+}
+
+h1.repas-page-title {
+  max-width: calc(100vw - 18rem);
+  margin-block: auto;
+  padding-left: 0.35rem;
+  font-size: clamp(2rem, 5vw, 4rem);
+  line-height: 1.05;
+  white-space: normal;
+}
+
+@media (max-width: 600px) {
+  header:has(.repas-page-title) {
+    align-items: center;
+    min-height: 5rem;
+  }
+
+  header:has(.repas-page-title) :is(#logo, .menu_img_a, .menu_img) {
+    height: 2.75rem;
+  }
+
+  body:has(.repas-page-title) #mySidenav :is(a, .nav_accordion_title) {
+    justify-content: flex-start;
+    height: auto;
+    font-size: 1.25rem;
+    padding: 0.6rem 1rem;
+  }
+
+  body:has(.repas-page-title) #mySidenav :is(.nav_img, .nav_accordion_title .nav_img) {
+    position: static;
+    height: 1.6rem;
+    margin: 0 0.6rem 0 0;
+  }
+
+  body:has(.repas-page-title) #mySidenav :is(a p, .chevron) {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    font-size: inherit;
+  }
+
+  h1.repas-page-title {
+    max-width: calc(100vw - 8rem);
+    font-size: clamp(1.35rem, 6vw, 2rem);
+  }
+}
+
+.repas-public-header {
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.repas-public-header #logo {
+  height: clamp(2.75rem, 8vw, 5rem);
+}
+
+.repas-public-header h1 {
+  margin: 0;
+  padding: 0;
+  font-size: clamp(1.7rem, 4vw, 3rem);
+}

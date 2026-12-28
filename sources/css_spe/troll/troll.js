@@ -34,16 +34,7 @@ export async function init(common){
 
         
         if(common.themeMode==4 && !document.location.pathname.includes("admin")){
-            if(window.location.pathname.includes("/menu")){
-                audio.src = "/css_spe/troll/NyanCat.mp3"
-                document.body.style.backgroundImage=""
-                document.body.style.backgroundSize="cover"
-                document.body.style.backgroundColor="black"
-                setTimeout(() => {
-                    if(window.location.pathname.includes("/menu")) document.body.style.backgroundImage="url('/css_spe/troll/cat-space.gif')"
-                }, 4000);
-
-            }else if(window.location.pathname.includes("/perm")){
+            if(window.location.pathname.includes("/perm")){
                 audio.src = "/css_spe/troll/trollolo.mp3"
                 document.body.style.backgroundImage="url('/css_spe/troll/troll-face.gif')"
                 document.body.style.backgroundSize="cover"

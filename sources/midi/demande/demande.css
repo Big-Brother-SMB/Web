@@ -1,8 +1,108 @@
 #popup-body {
-    font-size : 1.7rem !important;
+    font-size: 1.7rem !important;
 }
 
-#popup-body from input[type="checkbox"]{
+#popup-body from input[type="checkbox"] {
     height: 25px;
     width: 25px;
+}
+
+.cutoff-banner {
+    margin: 0.6rem auto;
+    padding: 0.55rem 1rem;
+    max-width: 680px;
+    border-radius: 8px;
+    background-color: #e7e7e7;
+    border: 2px solid #004155;
+    color: #004155;
+    font-weight: 600;
+    font-size: 1.25rem !important;
+    text-align: center;
+}
+
+.cutoff-banner.closed {
+    background-color: #f8d7da;
+    border-color: #9e2a2b;
+    color: #721c24;
+}
+
+.statut-badge {
+    display: inline-block;
+    padding: 0.3rem 0.9rem;
+    border-radius: 8px;
+    font-weight: 700;
+    font-size: 1.15rem !important;
+    margin: 0.35rem auto;
+}
+.statut-badge.EN_ATTENTE { background-color: #fff3cd; color: #856404; border: 1px solid #d4a106; }
+.statut-badge.SELECTIONNEE { background-color: #d4edda; color: #155724; border: 1px solid #28a745; }
+.statut-badge.NON_SELECTIONNEE { background-color: #f8d7da; color: #721c24; border: 1px solid #dc3545; }
+.statut-badge.ANNULEE { background-color: #e7e7e7; color: #333; border: 1px solid #999; }
+
+.meal-choice-card {
+    max-width: 680px;
+    margin: 1rem auto;
+    padding: 1rem 1.25rem;
+    border: 2px solid #3d546e;
+    border-radius: 8px;
+    background-color: #f5f7fa;
+    text-align: left;
+    font-family: 'source-sans-pro', sans-serif;
+}
+
+.meal-choice-card h2 {
+    margin-block: 0;
+    color: #004155;
+    text-align: center;
+}
+
+
+.meal-category-title {
+    margin: 0.75rem 0 0.3rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    font-size: 1rem;
+    color: #004155;
+    border-bottom: 1px solid #3d546e;
+    padding-bottom: 0.2rem;
+}
+
+.meal-option-item {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.45rem 0.6rem;
+    border-radius: 6px;
+    cursor: pointer;
+    margin: 0.2rem 0;
+}
+
+.meal-option-item:hover {
+    background-color: #e7e7e7;
+}
+
+.meal-option-item label {
+    font-size: 1.3rem;
+    cursor: pointer;
+    flex: 1;
+    color: #111;
+}
+
+.menu-status-msg {
+    background-color: #fff3cd;
+    color: #856404;
+    border: 1px solid #d4a106;
+    padding: 0.6rem;
+    border-radius: 6px;
+    text-align: center;
+    font-weight: 600;
+    font-size: 1.15rem !important;
+}
+
+.form-error {
+    color: #9e2a2b;
+    font-weight: 700;
+    text-align: center;
+    font-size: 1.2rem !important;
+    margin: 0.5rem auto;
 }

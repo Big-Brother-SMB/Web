@@ -1,13 +1,77 @@
 const funcDB = require('./functionsDB.js')
 const User = require('./User.js')
 const funcDate = require('./functionsDate.js')
+const calendar = require('./midi/calendar.js')
+const menuAdapter = require('./midi/menuAdapter.js')
+const { get } = require('./midi/dbHelpers.js')
 
+let db = null
+
+function getMidiSlotAvailability(info, window, menuPublished, closure) {
+    if (info?.ouvert != null && info.ouvert !== 2) {
+        return { open: false, reason: 'Les réservations ne sont pas ouvertes sur ce créneau.' }
+    }
+    if (closure?.statut === 'CLOTURE') {
+        return { open: false, reason: 'Ce créneau est définitivement clôturé.' }
+    }
+    if (!window.open) return { open: false, reason: window.reason }
+    if (!menuPublished) {
+        return { open: false, reason: 'Menu non encore publié pour cette journée.' }
+    }
+    return { open: true, reason: null }
+}
+
+async function getMidiDay(week, j, closedDates, now) {
+    const date = calendar.dateStrFromWeekAndJ(week, j, now)
+    const window = calendar.getSlotWindow(date, closedDates, now)
+    const menuOptions = await menuAdapter.getAdapter().getOptionsForDate(date, { activeOnly: true })
+    const menuPublished = menuOptions.length > 0
+    const slots = await Promise.all([j * 2, j * 2 + 1].map(async creneau => {
+        const [info, closure] = await Promise.all([
+            funcDB.getMidiInfo(week, creneau),
+            get(db, 'SELECT statut, closed_at FROM midi_clotures WHERE date=? AND creneau=?', [date, creneau]),
+        ])
+        return { info, closure, availability: getMidiSlotAvailability(info, window, menuPublished, closure) }
+    }))
+    return { j, date, window, menuOptions, menuPublished, slots }
+}
+
+async function checkMidiReservationWindow(week, j, h, now = new Date()) {
+    const numW = Number(week)
+    const numJ = Number(j)
+    const numH = Number(h)
+    if (!Number.isInteger(numJ) || numJ < 0 || numJ > 3 || (numH !== 0 && numH !== 1)) {
+        return { allowed: false, error: 'Créneau invalide (lundi, mardi, jeudi ou vendredi uniquement).' }
+    }
+    const dateStr = calendar.dateStrFromWeekAndJ(numW, numJ, now)
+    const closedDates = db ? await calendar.loadClosedDatesSet(db) : new Set()
+    const check = calendar.canModifyReservation(dateStr, closedDates, now)
+    if (!check.allowed) {
+        return { allowed: false, dateStr, error: check.window.reason || 'Hors fenêtre de réservation.', window: check.window }
+    }
+    if (db) {
+        const creneau = numJ * 2 + numH
+        const closure = await get(db, "SELECT statut FROM midi_clotures WHERE date=? AND creneau=?", [dateStr, creneau])
+        if (closure && closure.statut === 'CLOTURE') {
+            return { allowed: false, dateStr, error: 'Ce créneau est définitivement clôturé.', window: check.window }
+        }
+    }
+    return { allowed: true, dateStr, window: check.window }
+}
 
 const listHoraires = [[7,50],[8,49],[10,1],[11,0],[12,20],[13,14],[14,13],[15,25],[16,24],[17,18]]
 const listGroups = ["Club info","Matches Heads","La pieuvre","BDL","Lycéens humanitaires"]
 const srcs = {"Club info":"Club_Info","Matches Heads":"Matches_Heads","La pieuvre":"La_pieuvre","BDL":"BDL","Lycéens humanitaires":"humanitaire"}
 
 module.exports = class funcSocket{
+    static setDB(newdb){
+        db = newdb
+    }
+
+    static checkMidiReservationWindow(week, j, h, now){
+        return checkMidiReservationWindow(week, j, h, now)
+    }
+
     static log(socket,user){
         socket.on('log', async req => {
             try{
@@ -60,14 +124,6 @@ module.exports = class funcSocket{
                 socket.emit('historiqueScore',await user.listPoint)
             }catch(e){console.error("fs5");}
         });    
-    }
-
-    static getMenuThisWeek(socket,user){
-        socket.on('getMenuThisWeek', async req => {
-            try{
-                socket.emit('getMenuThisWeek',await funcDB.getMidiMenu(req))
-            }catch(e){console.error("fs6");}
-        }); 
     }
 
     static getDataThisCreneau(socket,user){
@@ -140,32 +196,76 @@ module.exports = class funcSocket{
     static setMyDemande(socket,user){
         socket.on('setMyDemande', async req => {
             try{
-                let demande = await user.getMidiDemande(req.w,req.j*2+req.h)
-                let info = await funcDB.getMidiInfo(req.w,req.j*2+req.h)
-                if(demande.DorI!=true && info.ouvert==2){
-                    await user.setMidiDemande(req.w,req.j*2+req.h,req.amis,false,false,req.sandwich)
-                    socket.emit('setMyDemande',"ok")
+                const creneau = req.j*2+req.h
+                const windowCheck = await checkMidiReservationWindow(req.w, req.j, req.h)
+                if(!windowCheck.allowed){
+                    socket.emit('setMyDemande', { ok: false, error: windowCheck.error })
+                    return
                 }
-            }catch(e){console.error("fs15");}
+                let demande = await user.getMidiDemande(req.w, creneau)
+                let info = await funcDB.getMidiInfo(req.w, creneau)
+                if(demande.DorI == true || demande.statut === 'SELECTIONNEE' || demande.statut === 'NON_SELECTIONNEE'){
+                    socket.emit('setMyDemande', { ok: false, error: 'Votre réservation est déjà figée pour ce créneau.' })
+                    return
+                }
+                // L'élève choisit un plat ou un sandwich du menu du jour.
+                const dayOptions = await menuAdapter.getAdapter().getOptionsForDate(windowCheck.dateStr, { activeOnly: true })
+                const availability = getMidiSlotAvailability(info, windowCheck.window, dayOptions.length > 0)
+                if(!availability.open){
+                    socket.emit('setMyDemande', { ok: false, error: availability.reason })
+                    return
+                }
+                const chosenOpt = req.menuOptionId ? dayOptions.find(o => o.id === String(req.menuOptionId)) : null
+                if(!chosenOpt){
+                    socket.emit('setMyDemande', { ok: false, error: 'Veuillez sélectionner un plat ou un sandwich disponible dans le menu du jour.' })
+                    return
+                }
+
+                const legacySandwichVal = chosenOpt.categorie === 'SANDWICH' ? 1 : 0
+                await user.setMidiDemande(req.w, creneau, req.amis || [], false, false, legacySandwichVal, {
+                    menuOptionId: chosenOpt.id,
+                    repas: chosenOpt.nom,
+                    statut: 'EN_ATTENTE',
+                })
+                socket.emit('setMyDemande', "ok")
+            }catch(e){
+                console.error("fs15", e)
+                socket.emit('setMyDemande', { ok: false, error: 'Erreur lors de l’enregistrement de la réservation.' })
+            }
         });
     }
 
     static delMyDemande(socket,user){
         socket.on('delMyDemande', async req => {
             try{
-                let demande = await user.getMidiDemande(req.w,req.j*2+req.h)
-                let info = await funcDB.getMidiInfo(req.w,req.j*2+req.h)
-                if(demande.DorI!=true && info.ouvert==2){
-                    await user.delMidiDemande(req.w,req.j*2+req.h)
-                    socket.emit('delMyDemande',"ok")
+                const creneau = req.j*2+req.h
+                const windowCheck = await checkMidiReservationWindow(req.w, req.j, req.h)
+                if(!windowCheck.allowed){
+                    socket.emit('delMyDemande', { ok: false, error: windowCheck.error })
+                    return
                 }
-            }catch(e){console.error("fs16");}
+                let demande = await user.getMidiDemande(req.w, creneau)
+                if(demande.DorI == true || demande.statut === 'SELECTIONNEE'){
+                    socket.emit('delMyDemande', { ok: false, error: 'Impossible d’annuler une réservation déjà retenue.' })
+                    return
+                }
+                await user.delMidiDemande(req.w, creneau, { soft: true })
+                socket.emit('delMyDemande', "ok")
+            }catch(e){
+                console.error("fs16", e)
+                socket.emit('delMyDemande', { ok: false, error: 'Erreur lors de l’annulation.' })
+            }
         });
     }
 
     static setAmiDemande(socket,user){
         socket.on('setAmiDemande', async req => {
             try{
+                const windowCheck = await checkMidiReservationWindow(req.w, req.j, req.h)
+                if(!windowCheck.allowed){
+                    socket.emit('setAmiDemande', { ok: false, error: windowCheck.error })
+                    return
+                }
                 let listAmisBrut = await user.amis
                 let hasPermission=false
                 listAmisBrut.forEach(child=>{
@@ -174,21 +274,37 @@ module.exports = class funcSocket{
                     }
                 })
                 let ami = await new User(req.uuidAmi)
-                if(hasPermission && (await ami.getMidiDemande(req.w,req.j*2+req.h)).DorI!=true){
+                const amiDemande = await ami.getMidiDemande(req.w,req.j*2+req.h)
+                if(hasPermission && amiDemande.DorI!=true && amiDemande.statut!=='SELECTIONNEE'){
+                    const meta = {}
+                    if(req.menuOptionId){
+                        const dayOptions = await menuAdapter.getAdapter().getOptionsForDate(windowCheck.dateStr, { activeOnly: true })
+                        const chosenOpt = dayOptions.find(o => o.id === String(req.menuOptionId))
+                        if(chosenOpt){
+                            meta.menuOptionId = chosenOpt.id
+                            meta.repas = chosenOpt.nom
+                            meta.statut = 'EN_ATTENTE'
+                        }
+                    }
                     ami.sendNotif("Dépôt d'une demande",
                         "Votre demande a été déposé par " + await user.first_name + " " + await user.last_name,
                         '/assets/nav_bar/midi.png',
                         'midi')
-                    await ami.setMidiDemande(req.w,req.j*2+req.h,req.amis,false,false,null)
+                    await ami.setMidiDemande(req.w,req.j*2+req.h,req.amis,false,false,null,meta)
                     socket.emit('setAmiDemande',"ok")
                 }
-            }catch(e){console.error("fs17");}
+            }catch(e){console.error("fs17", e);}
         });
     }
 
     static delAmiDemande(socket,user){
         socket.on('delAmiDemande', async req => {
             try{
+                const windowCheck = await checkMidiReservationWindow(req.w, req.j, req.h)
+                if(!windowCheck.allowed){
+                    socket.emit('delAmiDemande', { ok: false, error: windowCheck.error })
+                    return
+                }
                 let listAmisBrut = await user.amis
                 let hasPermission=false
                 listAmisBrut.forEach(child=>{
@@ -197,21 +313,27 @@ module.exports = class funcSocket{
                     }
                 })
                 let ami = await new User(req.uuidAmi)
-                if(hasPermission && (await ami.getMidiDemande(req.w,req.j*2+req.h)).DorI!=true){
+                const amiDemande = await ami.getMidiDemande(req.w,req.j*2+req.h)
+                if(hasPermission && amiDemande.DorI!=true && amiDemande.statut!=='SELECTIONNEE'){
                     ami.sendNotif("Suppression d'une demande",
                         "Votre demande a été supprimé par " + await user.first_name + " " + await user.last_name,
                         '/assets/nav_bar/midi.png',
                         'midi')
-                    await ami.delMidiDemande(req.w,req.j*2+req.h)
+                    await ami.delMidiDemande(req.w,req.j*2+req.h, { soft: true })
                     socket.emit('delAmiDemande',"ok")
                 }
-            }catch(e){console.error("fs18");}
+            }catch(e){console.error("fs18", e);}
         });
     }
 
     static removeMeFromMyFriendRequest(socket,user){
         socket.on('removeMeFromMyFriendRequest', async req => {
             try{
+                const windowCheck = await checkMidiReservationWindow(req.w, req.j, req.h)
+                if(!windowCheck.allowed){
+                    socket.emit('removeMeFromMyFriendRequest', { ok: false, error: windowCheck.error })
+                    return
+                }
                 let listAmisBrut = await user.amis
                 let hasPermission=false
                 listAmisBrut.forEach(child=>{
@@ -220,20 +342,20 @@ module.exports = class funcSocket{
                     }
                 })
                 let ami = await new User(req.uuidAmi)
-                if(hasPermission && (await ami.getMidiDemande(req.w,req.j*2+req.h)).DorI!=true){
+                const demande_ami = await ami.getMidiDemande(req.w,req.j*2+req.h)
+                if(hasPermission && demande_ami.DorI!=true && demande_ami.statut!=='SELECTIONNEE'){
                     ami.sendNotif("Dépôt d'une demande",
                         "Votre demande a été modifié par " + await user.first_name + " " + await user.last_name,
                         '/assets/nav_bar/midi.png',
                         'midi')
-                    const demande_ami = await ami.getMidiDemande(req.w,req.j*2+req.h)
                     if(demande_ami.amis!=undefined){
                         let index = demande_ami.amis.indexOf(user.uuid)
-                        if(index!=-1) demande_ami.amis.splice(index)
-                        await ami.setMidiDemande(req.w,req.j*2+req.h,demande_ami.amis,false,false,null)
+                        if(index!=-1) demande_ami.amis.splice(index, 1)
+                        await ami.setMidiDemande(req.w,req.j*2+req.h,demande_ami.amis,false,false,null,{ statut: 'EN_ATTENTE' })
                     }
                     socket.emit('removeMeFromMyFriendRequest',"ok")
                 }
-            }catch(e){console.error("fs52");}
+            }catch(e){console.error("fs52", e);}
         });
     }
 
@@ -312,23 +434,6 @@ module.exports = class funcSocket{
         });
     }
 
-    static getSondageMenu(socket,user){
-        socket.on('getSondageMenu', async req => {
-            try{
-                socket.emit('getSondageMenu',await funcDB.getSondageMenu(user.uuid,req.w,req.j))
-            }catch(e){console.error("fs27");}
-        });
-    }
-
-    static setSondageMenu(socket,user){
-        socket.on('setSondageMenu', async req => {
-            try{
-                await funcDB.setSondageMenu(user.uuid,req.w,req.j,req.note)
-                socket.emit('setSondageMenu',"ok")
-            }catch(e){console.error("fs28");}
-        });
-    }
-
     static setPost(socket,user){
         socket.on('setPost', async req => {
             let test = false
@@ -404,25 +509,50 @@ module.exports = class funcSocket{
                 let info_horaire = [[undefined,undefined],[undefined,undefined],[undefined,undefined],[undefined,undefined]]
                 let my_demande = [[undefined,undefined],[undefined,undefined],[undefined,undefined],[undefined,undefined]]
                 let list_demandes = [[undefined,undefined],[undefined,undefined],[undefined,undefined],[undefined,undefined]]
+                let calendar_days = [undefined,undefined,undefined,undefined]
+                const now = new Date()
+                const closedDates = await calendar.loadClosedDatesSet(db)
                 for (let j = 0; j < 4; j++) {
+                    const { slots, ...day } = await getMidiDay(req.w, j, closedDates, now)
+                    calendar_days[j] = { ...day, availability: slots.map(s => s.availability) }
                     for (let h = 0; h < 2; h++) {
-                        info_horaire[j][h] = funcDB.getMidiInfo(req.w,j*2+h)
+                        info_horaire[j][h] = slots[h].info || { prio: [] }
                         my_demande[j][h] = user.getMidiDemande(req.w,j*2+h)
                         list_demandes[j][h] = funcDB.listMidiDemandes(req.w,j*2+h)
                     }
                 }
                 for (let j = 0; j < 4; j++) {
                     for (let h = 0; h < 2; h++) {
-                        let info = await info_horaire[j][h]
-                        if(info==undefined) info={prio:[]}
-                        info_horaire[j][h] = info
                         my_demande[j][h] = await my_demande[j][h]
                         list_demandes[j][h] = await list_demandes[j][h]
                     }
                 }
-                socket.emit('allHoraireMidi',{info_horaire:info_horaire,my_demande:my_demande,list_demandes:list_demandes})
-            }catch(e){console.error("fs34");}
+                socket.emit('allHoraireMidi',{info_horaire:info_horaire,my_demande:my_demande,list_demandes:list_demandes,calendar_days:calendar_days})
+            }catch(e){console.error("fs34", e);}
         });
+    }
+
+    static getMidiCalendar(socket,user){
+        socket.on('getMidiCalendar', async req => {
+            try{
+                const now = new Date()
+                const w = req && req.w !== undefined ? Number(req.w) : calendar.getSchoolWeekFromNow(now)
+                const closedDates = await calendar.loadClosedDatesSet(db)
+                const days = []
+                for(let j = 0; j < 4; j++){
+                    const { slots, ...day } = await getMidiDay(w, j, closedDates, now)
+                    days.push({
+                        ...day,
+                        closures: slots.map(s => s.closure),
+                        availability: slots.map(s => s.availability),
+                    })
+                }
+                socket.emit('getMidiCalendar', { week: w, days })
+            }catch(e){
+                console.error("getMidiCalendar", e)
+                socket.emit('getMidiCalendar', { week: req ? req.w : 0, days: [] })
+            }
+        })
     }
 
     static allHorairePerm(socket,user){

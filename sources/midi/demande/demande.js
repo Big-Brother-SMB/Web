@@ -1,4 +1,11 @@
-const day = ["Lundi", "Mardi","Jeudi","Vendredi"]
+const day = ["Lundi", "Mardi", "Jeudi", "Vendredi"]
+
+const STATUT_LABELS = {
+    EN_ATTENTE: "En attente de clôture (15h00)",
+    SELECTIONNEE: "Sélectionnée",
+    NON_SELECTIONNEE: "Non sélectionnée (liste d'attente)",
+    ANNULEE: "Annulée",
+}
 
 class Ami{
     static common;
@@ -69,14 +76,8 @@ class Ami{
             button.classList.add('partiel')
         }
 
-
         button.addEventListener("click", function() {
-            if(moi.pris){
-                moi.pris = 0
-            }else{
-                moi.pris = 1
-            }
-
+            moi.pris = moi.pris ? 0 : 1
             update()
         })
 
@@ -96,32 +97,106 @@ export async function init(common){
         Ami.common = common
         document.getElementById("btn_retour").classList.remove("cache")
         document.getElementById("btn_retour").setAttribute("url","/midi")
-    
+
         const params = new Proxy(new URLSearchParams(window.location.search), {
             get: (searchParams, prop) => searchParams.get(prop),
         });
-        let j = 0
-        let h = 0
-        let w = 0
-        if(params.j!=null){
-            j = parseInt(params.j)
+        let j = params.j != null ? parseInt(params.j) : 0
+        let h = params.h != null ? parseInt(params.h) : 0
+        let w = params.w != null ? parseInt(params.w) : common.week
+
+        const formErrorEl = document.getElementById("formError")
+        const showError = (msg) => {
+            formErrorEl.textContent = msg || ""
+            formErrorEl.classList.toggle("cache", !msg)
         }
-        if(params.h!=null){
-            h = parseInt(params.h)
+
+        let listDemandes = await common.socketAsync('listDemandes',{w:w,j:j,h:h}) || []
+        let my_demande = await common.socketAsync("getMyDemande",{w:w,j:j,h:h}) || {}
+        let calResp = await common.socketAsync("getMidiCalendar",{w:w})
+        let dayCal = (calResp && calResp.days) ? calResp.days.find(d => d.j === j) : null
+        let menuOptions = (dayCal && Array.isArray(dayCal.menuOptions)) ? dayCal.menuOptions : []
+        let windowInfo = dayCal ? dayCal.window : null
+        let availability = dayCal?.availability?.[h]
+
+        // Affiche l'heure de fermeture et l'état.
+        const cutoffEl = document.getElementById("cutoffInfo")
+        if (windowInfo) {
+            if (availability?.open) {
+                cutoffEl.textContent = "Clôture : " + windowInfo.closeLabel
+                cutoffEl.classList.remove("closed")
+            } else {
+                cutoffEl.textContent = availability?.reason || "Réservations fermées."
+                cutoffEl.classList.add("closed")
+            }
         }
-        if(params.w!=null){
-            w = parseInt(params.w)
+
+        const statutEl = document.getElementById("statutBadge")
+        if (my_demande && my_demande.statut) {
+            statutEl.textContent = "Statut : " + (STATUT_LABELS[my_demande.statut] || my_demande.statut)
+            statutEl.className = "statut-badge " + my_demande.statut
         }
-    
+
+        // Affiche les plats et les sandwichs proposés.
+        const mealOptionsList = document.getElementById("mealOptionsList")
+        const menuStatusMsg = document.getElementById("menuStatusMsg")
+        mealOptionsList.innerHTML = ""
+
+        if (menuOptions.length === 0) {
+            menuStatusMsg.textContent = "Menu non encore publié."
+            menuStatusMsg.classList.remove("cache")
+        } else {
+            menuStatusMsg.classList.add("cache")
+            const renderGroup = (title, items) => {
+                if (items.length === 0) return
+                const hEl = document.createElement("div")
+                hEl.className = "meal-category-title"
+                hEl.textContent = title
+                mealOptionsList.appendChild(hEl)
+                items.forEach(opt => {
+                    const row = document.createElement("div")
+                    row.className = "meal-option-item"
+                    const input = document.createElement("input")
+                    input.type = "radio"
+                    input.name = "menuOption"
+                    input.id = "opt_" + opt.id
+                    input.value = opt.id
+                    if (my_demande.menu_option_id && my_demande.menu_option_id === opt.id) {
+                        input.checked = true
+                    }
+                    if (!availability?.open || my_demande.statut === 'SELECTIONNEE' || my_demande.statut === 'NON_SELECTIONNEE') {
+                        input.disabled = true
+                    }
+                    const label = document.createElement("label")
+                    label.setAttribute("for", input.id)
+                    label.textContent = opt.nom
+                    row.appendChild(input)
+                    row.appendChild(label)
+                    row.addEventListener("click", (e) => {
+                        if (e.target !== input && !input.disabled) {
+                            input.checked = true
+                        }
+                    })
+                    mealOptionsList.appendChild(row)
+                })
+            }
+            renderGroup("Plats", menuOptions.filter(o => o.categorie === 'PLAT'))
+            renderGroup("Sandwichs", menuOptions.filter(o => o.categorie === 'SANDWICH'))
+        }
+
+        const getSelectedMenuOptionId = () => {
+            const checked = document.querySelector('input[name="menuOption"]:checked')
+            return checked ? checked.value : null
+        }
+
         const suppMyDemande = async function() {
+            showError("")
             common.popUp_Active('Procuration:','',async (bnt)=>{
                 bnt.innerHTML='Confirmer'
                 let from = document.createElement('from')
-    
                 let textIntro = document.createElement('p')
                 textIntro.innerHTML="Supprimer la demande de:"
                 document.getElementById('popup-body').appendChild(textIntro)
-    
                 document.getElementById('popup-body').appendChild(from)
                 let passProcuration=true
                 listAmis.forEach(ami=>{
@@ -132,7 +207,6 @@ export async function init(common){
                         box.setAttribute("name","procuration")
                         box.setAttribute("value",ami.uuid)
                         from.appendChild(box)
-    
                         let label = document.createElement('label')
                         label.setAttribute("for","procuration")
                         label.innerHTML = common.name(ami.first_name,ami.last_name)
@@ -140,10 +214,17 @@ export async function init(common){
                         from.innerHTML+='<br>'
                     }
                 })
-                if(passProcuration){
-                    await common.socketAsync('delMyDemande',{w:w,j:j,h:h})
+                const finishDel = async () => {
+                    const res = await common.socketAsync('delMyDemande',{w:w,j:j,h:h})
                     common.popUp_Stop()
+                    if (res && res.ok === false) {
+                        showError(res.error || "Annulation impossible.")
+                        return
+                    }
                     common.loadpage("/midi")
+                }
+                if(passProcuration){
+                    await finishDel()
                 }else{
                     bnt.addEventListener('click',async ()=>{
                         const checkBoxs = document.querySelectorAll('input[name="procuration"]');
@@ -154,39 +235,37 @@ export async function init(common){
                                 await common.socketAsync('removeMeFromMyFriendRequest',{uuidAmi:checkBox.value,w:w,j:j,h:h})
                             }
                         }
-                        await common.socketAsync('delMyDemande',{w:w,j:j,h:h})
-                        common.popUp_Stop()
-                        common.loadpage("/midi")
+                        await finishDel()
                     }, { once: true })
                 }
             })
         }
-    
+
         const setMyDemande = async function() {
+            showError("")
+            const menuOptionId = getSelectedMenuOptionId()
+            if (menuOptions.length === 0) {
+                showError("Menu non encore publié pour ce jour.")
+                return
+            }
+            if (!menuOptionId) {
+                showError("Veuillez choisir un plat ou un sandwich avant de confirmer.")
+                return
+            }
+
             let str = ""
             listAmis.forEach(child=>{
                 if(child.pris==1) str += child.uuid + "/"
             })
             common.writeCookie("derniere demande",str)
-    
-            const radioButtons = document.querySelectorAll('input[name="sandwich"]');
-            let choiceOfSandwich=null
-            for (const radioButton of radioButtons) {
-                if (radioButton.checked) {
-                    choiceOfSandwich = parseInt(radioButton.value);
-                    break;
-                }
-            }
-    
+
             common.popUp_Active('Procuration:','attente',async (bnt)=>{
                 bnt.innerHTML='Confirmer'
                 let from = document.createElement('from')
                 document.getElementById('popup-body').innerHTML=''
-    
                 let textIntro = document.createElement('p')
                 textIntro.innerHTML="Déposer une demande pour:"
                 document.getElementById('popup-body').appendChild(textIntro)
-                
                 document.getElementById('popup-body').appendChild(from)
                 let passProcuration=true
                 listAmis.forEach(ami=>{
@@ -196,11 +275,8 @@ export async function init(common){
                         box.setAttribute("type","checkbox")
                         box.setAttribute("name","procuration")
                         box.setAttribute("value",ami.uuid)
-                        if(ami.DorI==null){
-                            box.setAttribute("checked",true)
-                        }
+                        if(ami.DorI==null) box.setAttribute("checked",true)
                         from.appendChild(box)
-    
                         let label = document.createElement('label')
                         label.setAttribute("for","procuration")
                         label.innerHTML = common.name(ami.first_name,ami.last_name)
@@ -212,10 +288,17 @@ export async function init(common){
                 listAmis.forEach(ami=>{
                     if(ami.pris==1) listAmisPris.push(ami.uuid)
                 })
-                if(passProcuration){
-                    await common.socketAsync('setMyDemande',{w:w,j:j,h:h,amis:listAmisPris,sandwich:choiceOfSandwich})
+                const finishSave = async () => {
+                    const res = await common.socketAsync('setMyDemande',{w:w,j:j,h:h,amis:listAmisPris,menuOptionId:menuOptionId})
                     common.popUp_Stop()
+                    if (res && res.ok === false) {
+                        showError(res.error || "Impossible d'enregistrer la réservation.")
+                        return
+                    }
                     common.loadpage("/midi")
+                }
+                if(passProcuration){
+                    await finishSave()
                 }else{
                     bnt.addEventListener('click',async ()=>{
                         const checkBoxs = document.querySelectorAll('input[name="procuration"]');
@@ -227,62 +310,50 @@ export async function init(common){
                                 await common.socketAsync('setAmiDemande',{uuidAmi:checkBox.value,w:w,j:j,h:h,amis:listAmisDeLAmi})
                             }
                         }
-                        await common.socketAsync('setMyDemande',{w:w,j:j,h:h,amis:listAmisPris,sandwich:choiceOfSandwich})
-                        common.popUp_Stop()
-                        common.loadpage("/midi")
+                        await finishSave()
                     }, { once: true })
                 }
             })
         }
-    
+
         const quitDemande = async function() {
             common.loadpage("/midi")
         }
-    
-    
+
         document.getElementById("toutAjouter").addEventListener("click", function() {
             Ami.allPris(listAmis)
             update()
         })
-    
-    
+
         document.getElementById("toutRetirer").addEventListener("click", function() {
             Ami.allNonPris(listAmis)
             update()
         })
-    
-        let info = await common.socketAsync('getDataThisCreneau',{w:w,j:j,h:h})
-        let listDemandes = await common.socketAsync('listDemandes',{w:w,j:j,h:h})
-        let my_demande = await common.socketAsync("getMyDemande",{w:w,j:j,h:h})
-        
+
         let divListeAmis = document.getElementById("listeAmis")
         let divAmisAjoute = document.getElementById("listeMange")
 
-        /*
-        listUsers => liste Nom/Prénom/uuid de tout les utilisateur
-        listAmisUUID => UUID de tout amis
-        listAmis => liste Nom/Prénom/uuid/procuration de tout les amis
-        */
         let listUsers = await common.socketAsync('getListUserName',null)
         let listAmisBrut = await common.socketAsync('getAmis',null)
-    
-        //créer la liste d'amis global
         let listAmis=[]
-
         listAmisBrut.forEach(child=>{
             listAmis.push(new Ami(child.uuid,"","",child.HeGiveMeProc,0,1,null))
         })
-    
-        //active la divSandwich
-        if(info.mode_sandwich>0){
-            document.getElementById("sandwich").classList.remove("cache")   
-        }
-    
-        //en fonction de l'étét de la demande on fait des truc
-        if(info.ouvert==2 && Object.keys(await common.socketAsync('getMyDemande',{w:w,j:j,h:Math.abs(h-1)})).length === 0){
-            if(Object.keys(my_demande).length === 0){
-                //pas encore de demande
+
+        const otherSlotDemande = await common.socketAsync('getMyDemande',{w:w,j:j,h:Math.abs(h-1)}) || {}
+        const otherActive = otherSlotDemande && Object.keys(otherSlotDemande).length > 0 && otherSlotDemande.statut !== 'ANNULEE'
+        const hasExisting = my_demande && Object.keys(my_demande).length > 0 && my_demande.statut !== 'ANNULEE'
+        const canEdit = availability?.open && !otherActive
+
+        if (hasExisting && (my_demande.DorI == 1 || my_demande.statut === 'SELECTIONNEE')) {
+            document.getElementById("DIVinscrit").classList.remove("cache")
+            Ami.listPrisNonAmi(listAmis, my_demande.amis || [])
+        } else if (canEdit) {
+            if (!hasExisting) {
                 document.getElementById("DIVdepot").classList.remove("cache")
+                if (menuOptions.length === 0) {
+                    document.getElementById("envoyer").disabled = true
+                }
                 const AllAmis = common.readBoolCookie("allAmis")
                 if(AllAmis){
                     Ami.allPris(listAmis)
@@ -290,40 +361,35 @@ export async function init(common){
                     try{
                         let listAmisPris = common.readCookie("derniere demande").split("/")
                         listAmisPris.pop()
-
                         Ami.listPrisNonAmi(listAmis,listAmisPris)
                     }catch(Exception){}
                 }
-            }else if(my_demande.DorI==1){
-                //inscrit
-                document.getElementById("sandwich").classList.add("cache") 
-                document.getElementById("DIVinscrit").classList.remove("cache")
-
-                Ami.listPrisNonAmi(listAmis,my_demande.amis)
-            }else{
-                //modif
+            } else {
                 document.getElementById("DIVmodif").classList.remove("cache")
-                
-                Ami.listPrisNonAmi(listAmis,my_demande.amis)
-                if(my_demande.sandwich!=null) document.querySelectorAll('input[name="sandwich"]')[my_demande.sandwich].checked=true
+                if (menuOptions.length === 0) {
+                    document.getElementById("modif").disabled = true
+                }
+                Ami.listPrisNonAmi(listAmis, my_demande.amis || [])
             }
-        }else{
-            //n'a pas le droit de posser de demande sur le créneau
-            quitDemande()
+        } else {
+            // Empêche les changements quand les réservations sont fermées.
+            if (hasExisting) {
+                Ami.listPrisNonAmi(listAmis, my_demande.amis || [])
+            } else {
+                quitDemande()
+                return
+            }
         }
 
-        //on récupère les nom
         listUsers.forEach(user=>{
             listAmis.forEach(ami=>{
                 if(ami.uuid == user.uuid){
-
                     ami.first_name = user.first_name
                     ami.last_name = user.last_name
                 }
             })
         })
 
-        //on récupère les scores des amis
         let scoreAmis = await common.socketAsync("getScoreAmi",listAmis.map(e=>{return e.uuid}))
         scoreAmis.forEach(score=>{
             listAmis.forEach(ami=>{
@@ -334,52 +400,31 @@ export async function init(common){
         })
 
         common.nameOrder(listAmis)
-    
-        //info
-        let textScore = ""
+
         let score = await common.socketAsync("score",null)
-        if (score <2) {
-            textScore = score + " pt"
-        }else{
-            textScore = score + " pts"
-        }
-        let places = info.places
-    
+        let textScore = score < 2 ? score + " pt" : score + " pts"
         let inscrits = 0
         let demandes = 0
-    
         listDemandes.forEach(function(child) {
+            if (child.statut === 'ANNULEE') return
             let ami = Ami.searchAmiUUID(listAmis,child.uuid)
-
-            if(child.DorI==true){
+            if(child.DorI==true || child.statut === 'SELECTIONNEE'){
                 inscrits++
-                if(ami != null){
-                    ami.DorI = 1
-                }
-            }else{
+                if(ami != null) ami.DorI = 1
+            }else if (child.statut !== 'NON_SELECTIONNEE') {
                 demandes++
-                if(ami != null){
-                    ami.DorI = 0
-                }
+                if(ami != null) ami.DorI = 0
             }
         });
-    
-        let reste = places - inscrits
-    
-        document.getElementById("info").innerHTML = "Demande enregistrée<br>pour le "+ day[j]  +  " à " + (h+11)+"h<br>"
-        + reste + " places restantes<br>("
-        + inscrits + " acceptées pour " + places + " places)<br>" + demandes
-        + " demandes en cours<br>Votre score: " + textScore
-    
-    
-    
+
+        document.getElementById("info").innerHTML = "Réservation pour le " + day[j] + " à " + (h+11) + "h<br>"
+            + inscrits + " sélectionnée(s) • " + demandes + " en attente<br>Votre score : " + textScore
+
         document.getElementById("envoyer").addEventListener("click", setMyDemande);
         document.getElementById("annuler").addEventListener("click", quitDemande);
-    
         document.getElementById("retirer").addEventListener("click", suppMyDemande);
         document.getElementById("modif").addEventListener("click", setMyDemande);
         document.getElementById("PASmodif").addEventListener("click", quitDemande);
-    
         document.getElementById("pass").addEventListener("click", async () => {
             common.loadpage("/pass")
         });
@@ -387,30 +432,20 @@ export async function init(common){
         function update(){
             let pb = 0
             listAmis.forEach(child=>{
-                if(child.DorI==null && child.pris==1){
-                    pb++
-                }
+                if(child.DorI==null && child.pris==1) pb++
             })
             let p = document.getElementById("attentionAmis")
-            if(pb == 0){
-                p.innerHTML = ""
-            }else if(pb == 1){
-                p.innerHTML = "Attention, un ami n'a pas encore fait de demande"
-            }else{
-                p.innerHTML = "Attention, " + pb + " amis n'ont pas encore fait de demande"
-            }
-    
-    
-    
+            if(pb == 0) p.innerHTML = ""
+            else if(pb == 1) p.innerHTML = "Attention, un ami n'a pas encore fait de demande"
+            else p.innerHTML = "Attention, " + pb + " amis n'ont pas encore fait de demande"
+
             divListeAmis.innerHTML=""
             divAmisAjoute.innerHTML=""
-    
-    
             listAmis.forEach(function(child) {
                 child.bouton(update)
             })
         }
-    
+
         update()
     } catch (error) {
         console.error(error)

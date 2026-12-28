@@ -50,7 +50,7 @@ export class common{
       document.getElementById("mySidenav").classList.remove("admin")
       document.getElementById("mySidenav").classList.remove("asso")
       document.getElementById("mySidenav").classList.add(typeSideBar)
-      await this.readFileHTMLPath('mySidenav','/share/'+ typeSideBar +'_sidebar.html')
+      await this.readFileHTMLPath('mySidenav','/share/'+ typeSideBar +'_sidebar.html', { cache: 'no-cache' })
 
       // Allow to admin-sidebar animations to detect nav_btns on the changement
       const side = document.getElementById("mySidenav");
@@ -231,9 +231,9 @@ export class common{
     await this.readFileHTMLPath(idHTML,path)
   }
 
-  static async readFileHTMLPath(idHTML,path){
+  static async readFileHTMLPath(idHTML,path,options){
     await new Promise(async (resolve, reject) => {
-      const response = await fetch(window.origin+path);
+      const response = await fetch(window.origin+path, options);
       const data = await response.blob();
       let file = new File([data], "truc.html", {type: data.type || "text/html",})
       var reader  = new FileReader();
@@ -305,11 +305,6 @@ export class common{
       }
     }
 
-    let d = new Date();
-    if(!common.existCookie("sondageMenuVu") && d.getHours()>=12 && (d.getDay()==1 || d.getDay()==2 || d.getDay()==4 || d.getDay()==5)){
-      let btn = document.getElementById("nav_btn_menu")
-      if(btn!=null) btn.classList.add('notif')
-    }
   }
 
 

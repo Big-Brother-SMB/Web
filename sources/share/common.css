@@ -554,13 +554,6 @@ input,select,textarea{
   background-color: #3d546e;
 }
 
-.btn.menu{
-  min-width: 50%;
-  min-height: 100px;
-
-  text-transform: none;
-}
-
 #creneaudiv{
   width: 100%;
 }
@@ -627,23 +620,6 @@ input,select,textarea{
 
 .case.demande{
   background: radial-gradient(#347a94 70%,#3a535c);
-}
-
-#menuSemaine{
-  border-radius: 25px;
-  font-size: 2rem !important;
-  color : rgb(0, 0, 0);
-  border: #000000 ridge 4px;
-  background-color: #3e994d;
-  padding-left: 60px;
-  margin: 30px auto;
-  width: 50%;
-  padding: 30px;
-}
-
-#menu_self{
-  max-width: calc(95vw - 100px);
-  max-height: 95vh;
 }
 
 /*------------------PERM---------------*/
@@ -780,16 +756,7 @@ vert{
   color: red;
 }
 
-#DIVdepot,#DIVmodif,#DIVinscrit,#sandwich{
-  text-align: center;
-}
-#sandwich{
-  margin-left: auto;
-  margin-right: auto;
-  text-align: left;
-  width: 30em;
-}
-#sandwich p {
+#DIVdepot,#DIVmodif,#DIVinscrit{
   text-align: center;
 }
 .envoyer  {
@@ -1232,14 +1199,6 @@ textarea{
 
 .grayscale{
   filter: grayscale(1);
-}
-
-.opacity{
-  filter: opacity(0.4);
-}
-
-.opacity.grayscale{
-  filter: opacity(0.4) grayscale(1);
 }
 
 /*-------------------------------accueil-----------------------------------*/

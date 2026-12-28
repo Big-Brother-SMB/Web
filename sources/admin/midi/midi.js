@@ -22,6 +22,12 @@ export async function init(common){
     document.getElementById("group_editor_btn").addEventListener("click", function () {
         common.loadpage("/admin/midi/group_editor")
     });
+    const carteBtn = document.getElementById("carte_editor_btn")
+    if (carteBtn) {
+        carteBtn.addEventListener("click", function () {
+            common.loadpage("/admin/midi/carte")
+        });
+    }
 
     const creneaudiv = document.getElementById("creneaudiv");
 
@@ -110,7 +116,7 @@ export async function init(common){
                         let j = creneau[0]
                         let h = creneau[1]
                         let placesVal = newPlaces !== null ? newPlaces : placesTotal[j][h]
-                        await common.socketAdminAsync('setMidiInfo',{w:week,j:j,h:h,cout:cout[j][h],gratuit_prio:0,ouvert:selectedMode,perMin:75,places:placesVal,prio_mode:0,nbSandwich:0,nbSandwich_vege:0,mode_sandwich:1,bonus_avance:1.1,algo_auto:0,msg:msg[j][h],list_prio:[]})
+                        await common.socketAdminAsync('setMidiInfo',{w:week,j:j,h:h,cout:cout[j][h],gratuit_prio:0,ouvert:selectedMode,perMin:75,places:placesVal,prio_mode:0,bonus_avance:1.1,algo_auto:0,msg:msg[j][h],list_prio:[]})
                     }
                     refreshDatabase()
                 });
@@ -132,16 +138,6 @@ export async function init(common){
                 bouton[j][h].innerHTML = "...";
             }
         }
-
-        let info_menu = await common.socketAsync("getMenuThisWeek",week)
-        let menu
-        try{
-            menu = info_menu["menu"]
-        }catch(e){}
-        if (menu == null) {
-            menu = "inconnu pour le moment"
-        }
-        document.getElementById("menuSemaine").innerHTML = "<u>Menu de la semaine n°" + week + " :</u><br>" + menu
 
         let allHoraireMidi = await common.socketAsync("allHoraireMidi",{w:week})
 
@@ -184,7 +180,7 @@ export async function init(common){
                         nbInscrits[j][h]++
                     }
                 });
-                update(j, h);
+                update(j, h, allHoraireMidi.calendar_days?.[j]?.availability?.[h]);
             }
 
         let jcorriger=j
@@ -197,7 +193,7 @@ export async function init(common){
     }
 
 
-    function update(j, h) {
+    function update(j, h, availability) {
         places[j][h] = placesTotal[j][h] - nbInscrits[j][h];
         let coutPourcentage = common.round((cout[j][h] - 1) * 100)
         let textcout = ""
@@ -240,6 +236,13 @@ export async function init(common){
                 text = "Vacances"
                 bouton[j][h].className="case midi default"
                 break;
+        }
+        if (ouvert[j][h] === 0 && availability?.open) {
+            bouton[j][h].className = "case midi blue"
+            text = "Réservations ouvertes automatiquement<br>" + nbDemandes[j][h] + " en attente"
+        } else if (ouvert[j][h] === 2 && availability && !availability.open) {
+            bouton[j][h].className = "case midi default"
+            text = availability.reason || "Réservations fermées"
         }
         text+= "<br>" + msg[j][h];
         bouton[j][h].innerHTML = text;

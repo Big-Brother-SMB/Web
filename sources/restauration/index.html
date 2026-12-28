@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Totaux des repas — Restauration</title>
+  <link rel="icon" href="/assets/logo.png">
+  <link rel="stylesheet" href="/share/common.css">
+  <link rel="stylesheet" href="/share/dark.css" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="/share/repas.css">
+  <style>
+      .restauration {
+          max-width: 68rem;
+      }
+
+      .restauration-heading, .controls, .panel-header, .banner {
+          justify-content: space-between;
+      }
+
+      .restauration-heading, .panel-header, .banner {
+          margin-bottom: 0.9rem;
+      }
+
+      .restauration-heading #lastUpdate {
+          font-size: 0.9rem;
+      }
+
+      .restauration .week-strip {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 0.65rem;
+          margin-bottom: 1rem;
+      }
+
+      .restauration .day-card {
+          display: grid;
+          justify-items: start;
+          gap: 0.3rem;
+          min-width: 0;
+          padding: 0.65rem 0.8rem;
+          border-radius: 12px;
+          text-align: left;
+      }
+
+      .restauration .day-card[aria-pressed="true"] {
+          background: var(--repas-primary);
+          color: white;
+      }
+
+      .day-total {
+          font-size: 1.65rem;
+          font-variant-numeric: tabular-nums;
+      }
+
+      .restauration .repas-table th.num,
+      .restauration .repas-table td.num {
+          text-align: right;
+          font-variant-numeric: tabular-nums;
+      }
+
+      .restauration .repas-table .section-row td,
+      .restauration .repas-table .subtotal-row td {
+          background: var(--repas-field);
+          font-weight: 600;
+      }
+
+      .restauration .repas-table .section-row td {
+          color: var(--repas-heading);
+      }
+
+      .restauration .repas-table .grand-total-row td {
+          background: var(--repas-primary);
+          color: white;
+          font-weight: 700;
+      }
+
+      .detail-col { display: none; }
+      body.show-details .detail-col { display: table-cell; }
+
+      .restauration footer {
+          position: static;
+          width: auto;
+          margin-top: 1.25rem;
+          padding-bottom: 0;
+          color: var(--repas-muted);
+          font-size: 0.9rem;
+      }
+
+      @media (max-width: 620px) {
+          .restauration .week-strip {
+              grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+
+          .restauration .repas-table :is(th, td) {
+              padding: 0.4rem;
+          }
+      }
+
+      @media print {
+          body:has(.restauration) { background: white; }
+          .no-print, .week-strip { display: none !important; }
+          .restauration, .repas-public-header {
+              padding: 0;
+          }
+          .repas-public-header, .restauration .repas-notice, .restauration .repas-panel,
+          .restauration .repas-table :is(thead, td) {
+              background: white !important;
+              color: black !important;
+          }
+          .repas-public-header h1, .restauration h2, .restauration footer {
+              color: black;
+          }
+          .restauration .repas-table-scroll {
+              overflow: visible;
+          }
+      }
+  </style>
+</head>
+<body>
+<header class="repas-public-header">
+  <img id="logo" src="/assets/logo.png" alt="Foyer">
+  <h1>Restauration</h1>
+</header>
+
+<main class="repas restauration">
+  <div class="repas-row restauration-heading">
+    <h2>Totaux des repas</h2>
+    <span class="repas-muted" id="lastUpdate"></span>
+  </div>
+
+  <div class="repas-panel controls no-print repas-row">
+    <div class="repas-row">
+      <button type="button" class="btn repas-secondary" id="prevWeek" aria-label="Semaine précédente">←</button>
+      <input type="date" id="datePicker" aria-label="Choisir une date de repas">
+      <button type="button" class="btn repas-secondary" id="nextWeek" aria-label="Semaine suivante">→</button>
+    </div>
+    <div class="repas-row">
+      <button type="button" class="btn repas-secondary" id="refreshBtn">Actualiser</button>
+      <button type="button" class="btn repas-secondary" id="printBtn">Imprimer</button>
+      <a class="btn repas-primary" id="exportCsvBtn" href="#">Exporter le CSV</a>
+    </div>
+  </div>
+
+  <div id="statusBanner" class="repas-row repas-notice banner" role="status">
+    <strong>Chargement…</strong>
+  </div>
+
+  <div class="week-strip" id="weekStrip" role="group" aria-label="Récapitulatif de la semaine"></div>
+
+  <section class="repas-panel" aria-labelledby="dayTitle">
+    <div class="repas-row panel-header">
+      <h2 id="dayTitle">Détail du jour</h2>
+      <label class="repas-check no-print">
+        <input type="checkbox" id="toggleDetails" checked>
+        Afficher le détail par service
+      </label>
+    </div>
+
+    <div id="tableContainer" class="repas-table-scroll" tabindex="0" aria-label="Totaux par choix de repas">
+      <div class="repas-muted">Chargement des totaux…</div>
+    </div>
+  </section>
+
+  <footer>
+    Service le lundi, le mardi, le jeudi et le vendredi. Clôture à 15 h le jour ouvré précédent.
+  </footer>
+</main>
+
+<script>
+    (function () {
+        const API_BASE = '__API_BASE__';
+        let currentDate = null;
+
+        const datePicker = document.getElementById('datePicker');
+        const statusBanner = document.getElementById('statusBanner');
+        const weekStrip = document.getElementById('weekStrip');
+        const dayTitle = document.getElementById('dayTitle');
+        const tableContainer = document.getElementById('tableContainer');
+        const lastUpdate = document.getElementById('lastUpdate');
+        const exportCsvBtn = document.getElementById('exportCsvBtn');
+        const toggleDetails = document.getElementById('toggleDetails');
+
+        document.body.classList.toggle('show-details', toggleDetails.checked);
+        toggleDetails.addEventListener('change', function () {
+            document.body.classList.toggle('show-details', toggleDetails.checked);
+        });
+
+        function escapeHtml(s) {
+            return String(s ?? '').replace(/[&<>"']/g, function (c) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+            });
+        }
+
+        function formatDateTime(value) {
+            if (!value) return '—';
+            const date = new Date(value);
+            const pad = (number) => String(number).padStart(2, '0');
+            return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} à ${pad(date.getHours())}h${pad(date.getMinutes())}`;
+        }
+
+        function addDaysYmd(ymd, delta) {
+            const [y, m, d] = ymd.split('-').map(Number);
+            const date = new Date(y, m - 1, d + delta);
+            return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+        }
+
+        async function fetchJson(path) {
+            const res = await fetch(API_BASE + path, { cache: 'no-store' });
+            if (!res.ok) {
+                const body = await res.json().catch(() => ({}));
+                throw new Error(body.error || ('Erreur HTTP ' + res.status));
+            }
+            return res.json();
+        }
+
+        function renderBanner(data) {
+            if (!data.validDay) {
+                statusBanner.className = 'repas-row repas-notice banner repas-error';
+                statusBanner.innerHTML = '<div><strong>Jour exclu</strong> — Aucun repas le mercredi ni le week-end.</div>';
+                return;
+            }
+            if (data.fermeExceptionnel) {
+                statusBanner.className = 'repas-row repas-notice banner repas-error';
+                statusBanner.innerHTML = '<div><strong>Journée fermée</strong> — Jour férié ou fermeture exceptionnelle.</div>';
+                return;
+            }
+            if (data.state === 'DEFINITIF') {
+                statusBanner.className = 'repas-row repas-notice banner repas-success';
+                statusBanner.innerHTML =
+                    '<div><strong>Définitif</strong> — Clôturé le ' + escapeHtml(formatDateTime(data.closedAt)) + ' — prêt pour les stocks</div>' +
+                    '<div>Total général : <strong>' + escapeHtml(data.totalGeneral) + '</strong></div>';
+            } else {
+                statusBanner.className = 'repas-row repas-notice banner repas-warning';
+                statusBanner.innerHTML =
+                    '<div><strong>Provisoire</strong> — Réservations en cours (clôture : ' + escapeHtml(data.cutoffLabel || '15h00 veille ouvrée') + ')</div>' +
+                    '<div>Total provisoire : <strong>' + escapeHtml(data.totalGeneral) + '</strong></div>';
+            }
+        }
+
+        function renderWeek(weekData) {
+            const dayNames = ['Lundi', 'Mardi', 'Jeudi', 'Vendredi'];
+            weekStrip.innerHTML = weekData.days.map(function (d, i) {
+                let badgeClass = 'repas-warning';
+                let badgeText = 'Provisoire';
+                if (d.fermeExceptionnel) { badgeClass = 'repas-error'; badgeText = 'Fermé'; }
+                else if (d.state === 'DEFINITIF') { badgeClass = 'repas-success'; badgeText = 'Définitif'; }
+                const shortDate = d.date.slice(8, 10) + '/' + d.date.slice(5, 7);
+                return '<button type="button" class="btn repas-secondary day-card" aria-pressed="' + (d.date === currentDate) + '" data-date="' + escapeHtml(d.date) + '">' +
+                    '<span class="day-name">' + dayNames[i] + ' ' + shortDate + '</span>' +
+                    '<span class="day-total">' + escapeHtml(d.totalGeneral) + '</span>' +
+                    '<span class="repas-badge ' + badgeClass + '">' + badgeText + '</span>' +
+                    '</button>';
+            }).join('');
+
+            weekStrip.querySelectorAll('.day-card').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    loadDate(btn.getAttribute('data-date'));
+                });
+            });
+        }
+
+        function renderTable(data) {
+            dayTitle.textContent = data.dateLabel || data.date;
+            lastUpdate.textContent = 'Dernière mise à jour : ' + formatDateTime(data.updatedAt);
+            exportCsvBtn.href = API_BASE + '/export?date=' + encodeURIComponent(data.date);
+
+            if (!data.validDay) {
+                tableContainer.innerHTML = '<p class="repas-muted">Aucun service de restauration prévu ce jour.</p>';
+                return;
+            }
+
+            const plats = data.plats || [];
+            const sandwichs = data.sandwichs || [];
+            const rows = [];
+
+            rows.push('<tr class="section-row"><td colspan="4">Plats</td></tr>');
+            if (plats.length === 0) {
+                rows.push('<tr><td colspan="4" class="repas-muted">Aucun plat publié ou commandé.</td></tr>');
+            } else {
+                plats.forEach(function (item) {
+                    rows.push(
+                        '<tr>' +
+                        '<td>' + escapeHtml(item.nom) + '</td>' +
+                        '<td class="num detail-col">' + escapeHtml(item.detail ? item.detail.s11 : 0) + '</td>' +
+                        '<td class="num detail-col">' + escapeHtml(item.detail ? item.detail.s12 : 0) + '</td>' +
+                        '<td class="num"><strong>' + escapeHtml(item.total) + '</strong></td>' +
+                        '</tr>'
+                    );
+                });
+            }
+            const plats11 = plats.reduce((s, i) => s + (i.detail ? i.detail.s11 : 0), 0);
+            const plats12 = plats.reduce((s, i) => s + (i.detail ? i.detail.s12 : 0), 0);
+            rows.push(
+                '<tr class="subtotal-row">' +
+                '<td>Sous-total Plats</td>' +
+                '<td class="num detail-col">' + plats11 + '</td>' +
+                '<td class="num detail-col">' + plats12 + '</td>' +
+                '<td class="num">' + escapeHtml(data.sousTotalPlats) + '</td>' +
+                '</tr>'
+            );
+
+            rows.push('<tr class="section-row"><td colspan="4">Sandwichs</td></tr>');
+            if (sandwichs.length === 0) {
+                rows.push('<tr><td colspan="4" class="repas-muted">Aucun sandwich publié ou commandé.</td></tr>');
+            } else {
+                sandwichs.forEach(function (item) {
+                    rows.push(
+                        '<tr>' +
+                        '<td>' + escapeHtml(item.nom) + '</td>' +
+                        '<td class="num detail-col">' + escapeHtml(item.detail ? item.detail.s11 : 0) + '</td>' +
+                        '<td class="num detail-col">' + escapeHtml(item.detail ? item.detail.s12 : 0) + '</td>' +
+                        '<td class="num"><strong>' + escapeHtml(item.total) + '</strong></td>' +
+                        '</tr>'
+                    );
+                });
+            }
+            const sw11 = sandwichs.reduce((s, i) => s + (i.detail ? i.detail.s11 : 0), 0);
+            const sw12 = sandwichs.reduce((s, i) => s + (i.detail ? i.detail.s12 : 0), 0);
+            rows.push(
+                '<tr class="subtotal-row">' +
+                '<td>Sous-total Sandwichs</td>' +
+                '<td class="num detail-col">' + sw11 + '</td>' +
+                '<td class="num detail-col">' + sw12 + '</td>' +
+                '<td class="num">' + escapeHtml(data.sousTotalSandwichs) + '</td>' +
+                '</tr>'
+            );
+
+            rows.push(
+                '<tr class="grand-total-row">' +
+                '<td>TOTAL GÉNÉRAL À PRÉPARER</td>' +
+                '<td class="num detail-col">' + escapeHtml(data.details ? data.details.s11 : 0) + '</td>' +
+                '<td class="num detail-col">' + escapeHtml(data.details ? data.details.s12 : 0) + '</td>' +
+                '<td class="num">' + escapeHtml(data.totalGeneral) + '</td>' +
+                '</tr>'
+            );
+
+            tableContainer.innerHTML =
+                '<table class="repas-table">' +
+                '<thead><tr>' +
+                '<th>Choix</th>' +
+                '<th class="num detail-col">Service 11h</th>' +
+                '<th class="num detail-col">Service 12h</th>' +
+                '<th class="num">Total</th>' +
+                '</tr></thead>' +
+                '<tbody>' + rows.join('') + '</tbody>' +
+                '</table>';
+        }
+
+        async function loadDate(dateStr) {
+            currentDate = dateStr;
+            datePicker.value = dateStr;
+            try {
+                const [dayData, weekData] = await Promise.all([
+                    fetchJson('/totals?date=' + encodeURIComponent(dateStr)),
+                    fetchJson('/week?date=' + encodeURIComponent(dateStr)),
+                ]);
+                renderBanner(dayData);
+                renderWeek(weekData);
+                renderTable(dayData);
+            } catch (err) {
+                statusBanner.className = 'repas-row repas-notice banner repas-error';
+                statusBanner.innerHTML = '<div>' + escapeHtml(err.message) + '</div>';
+                tableContainer.innerHTML = '<div class="repas-notice repas-error">Impossible de charger les totaux.</div>';
+            }
+        }
+
+        datePicker.addEventListener('change', function () {
+            if (datePicker.value) loadDate(datePicker.value);
+        });
+        document.getElementById('prevWeek').addEventListener('click', function () {
+            if (currentDate) loadDate(addDaysYmd(currentDate, -7));
+        });
+        document.getElementById('nextWeek').addEventListener('click', function () {
+            if (currentDate) loadDate(addDaysYmd(currentDate, 7));
+        });
+        document.getElementById('refreshBtn').addEventListener('click', function () {
+            if (currentDate) loadDate(currentDate);
+        });
+        document.getElementById('printBtn').addEventListener('click', function () {
+            window.print();
+        });
+
+        fetchJson('/next')
+            .then(function (info) { loadDate(info.defaultDate); })
+            .catch(function (err) {
+                statusBanner.className = 'repas-row repas-notice banner repas-error';
+                statusBanner.innerHTML = '<div>' + escapeHtml(err.message) + '</div>';
+            });
+    })();
+</script>
+</body>
+</html>

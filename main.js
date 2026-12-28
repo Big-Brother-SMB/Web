@@ -26,7 +26,9 @@ const funcSocketAdmin = require('./server/functionsSocketAdmin.js')
 const UserSelect = require('./server/UserSelect.js')
 const init_DB = require('./server/initDB.js')
 const generatePage = require('./server/generatePage.js')
-const funcDate = require('./server/functionsDate.js')
+const menuAdapter = require('./server/midi/menuAdapter.js')
+const closureService = require('./server/midi/closureService.js')
+const cateringAccess = require('./server/midi/cateringAccess.js')
 
 console.log("start")
 
@@ -97,18 +99,31 @@ const authorizationUrl = oauth2Client.generateAuthUrl({
   include_granted_scopes: true
 });
 
-process.env.TZ = 'Europe/Amsterdam' 
-
 let server
-let db = new sqlite3.Database(path.join(__dirname,"..","main.db"), err => {
+let db = new sqlite3.Database(path.join(__dirname,"..","main.db"), async err => {
   if (err)
     throw err
-  db.serialize(init_DB(db))
+  await init_DB(db)
   User.setDB(db)
   funcDB.setDB(db)
   UserSelect.setDB(db)
+  menuAdapter.setDB(db)
+  funcSocket.setDB(db)
+  funcSocketAdmin.setDB(db)
 
   server = http.createServer(async function (req, res) {
+    // Gère l'accès à la page de restauration.
+    try {
+      if (await cateringAccess.handleHttpRequest(db, req, res)) {
+        return;
+      }
+    } catch (e) {
+      console.error('cateringAccess error:', e);
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
+      res.end(JSON.stringify({ error: 'Erreur interne.' }));
+      return;
+    }
+
     if (req.url == '/connexion/apigoogle') {
       res.writeHead(301, { "Location": authorizationUrl });
       res.end();
@@ -255,6 +270,10 @@ let db = new sqlite3.Database(path.join(__dirname,"..","main.db"), err => {
   io = new Server(server)
   funcSocketAdmin.init(io)
   io.of("/admin").on("connection", async (socket) => {
+    if (await cateringAccess.isCateringToken(db, socket.handshake.auth && socket.handshake.auth.token)) {
+      socket.disconnect(true)
+      return
+    }
     let user = await User.searchToken(socket.handshake.auth.token)
 
     if(await user.admin > 0){
@@ -263,7 +282,6 @@ let db = new sqlite3.Database(path.join(__dirname,"..","main.db"), err => {
       funcSocketAdmin.addPersonalPoint(socket,user)
       funcSocketAdmin.getGlobalPoint(socket,user)
       funcSocketAdmin.setBanderole(socket,user)
-      funcSocketAdmin.setMenu(socket,user)
       funcSocketAdmin.setMidiInfo(socket,user)
       funcSocketAdmin.getGroupAndClasse(socket,user)
       funcSocketAdmin.getGroupsSlots(socket,user)
@@ -309,7 +327,6 @@ let db = new sqlite3.Database(path.join(__dirname,"..","main.db"), err => {
 
       funcSocketAdmin.pyScanVersion(socket,user)
 
-      funcSocketAdmin.getAllResultsMenu(socket,user)
 
       funcSocketAdmin.setLieuInfo(socket,user)
       
@@ -324,10 +341,34 @@ let db = new sqlite3.Database(path.join(__dirname,"..","main.db"), err => {
       funcSocketAdmin.sendMusic(socket,user)
       funcSocketAdmin.setGroupAndClasse(socket,user)
       funcSocketAdmin.resetDB(socket,user)
+
+      // Menus, fermetures, clôture manuelle et accès restauration.
+      funcSocketAdmin.getMenuRange(socket,user)
+      funcSocketAdmin.saveMenuOption(socket,user)
+      funcSocketAdmin.deleteMenuOption(socket,user)
+      funcSocketAdmin.duplicateMenuDay(socket,user)
+      funcSocketAdmin.duplicateMenuWeek(socket,user)
+      funcSocketAdmin.importMenuCsv(socket,user)
+      funcSocketAdmin.getMenuCsvTemplate(socket,user)
+      funcSocketAdmin.getMidiFermetures(socket,user)
+      funcSocketAdmin.addMidiFermeture(socket,user)
+      funcSocketAdmin.removeMidiFermeture(socket,user)
+      funcSocketAdmin.forceCloseMidiDay(socket,user)
+      funcSocketAdmin.forceCloseMidiSlot(socket,user)
+      funcSocketAdmin.getClosureLogs(socket,user)
+      funcSocketAdmin.getDayTotalsAdmin(socket,user)
+      funcSocketAdmin.listRestaurationTokens(socket,user)
+      funcSocketAdmin.createRestaurationToken(socket,user)
+      funcSocketAdmin.revokeRestaurationToken(socket,user)
+      funcSocketAdmin.rotateRestaurationToken(socket,user)
     }
   })
   io.on("connection", async (socket) => {
     try {
+      if (await cateringAccess.isCateringToken(db, socket.handshake.auth && socket.handshake.auth.token)) {
+        socket.disconnect(true)
+        return
+      }
       let user = await User.searchToken(socket.handshake.auth.token)
       funcSocket.id_data(socket,user)
       funcSocket.getBanderole(socket,user)
@@ -337,7 +378,6 @@ let db = new sqlite3.Database(path.join(__dirname,"..","main.db"), err => {
       if(user.uuid!=null){
         funcSocket.score(socket,user)
         funcSocket.historiqueScore(socket,user)
-        funcSocket.getMenuThisWeek(socket,user)
         funcSocket.getDataThisCreneau(socket,user)
         funcSocket.getTuto(socket,user)
         funcSocket.setTuto(socket,user)
@@ -359,8 +399,6 @@ let db = new sqlite3.Database(path.join(__dirname,"..","main.db"), err => {
         funcSocket.suppAllToken(socket,user)
         funcSocket.getCookies(socket,user)
         
-        funcSocket.getSondageMenu(socket,user)
-        funcSocket.setSondageMenu(socket,user)
 
         funcSocket.setPost(socket,user)
         funcSocket.getPostWithAllLu(socket,user)
@@ -386,6 +424,7 @@ let db = new sqlite3.Database(path.join(__dirname,"..","main.db"), err => {
 
         funcSocket.getScoreAmi(socket,user)
         funcSocket.setAchievement(socket,user)
+        funcSocket.getMidiCalendar(socket,user)
       }
     } catch (e) {console.error(e);console.error("error:main 3");}
   });
@@ -399,6 +438,7 @@ let db = new sqlite3.Database(path.join(__dirname,"..","main.db"), err => {
     });
   })
   
+  let isStartupLoop = true;
   async function loop(){
     //renouveler certif ssl
     let now = new Date()
@@ -445,44 +485,19 @@ let db = new sqlite3.Database(path.join(__dirname,"..","main.db"), err => {
       }
     }
 
-    //auto algo
-    let w = funcDate.actualWeek
-    let j = now.getDay()
-    if(j==1 || j==2)
-      j--
-    else if(j==4 || j==5){
-      j-=2
-    }else{
-      j=null
+    // Ferme les réservations à 15 h, même si le serveur était arrêté.
+    try {
+      const closedResults = await closureService.runScheduledClosures(db, {
+        now: new Date(),
+        triggerType: isStartupLoop ? 'CATCHUP' : 'AUTO',
+      });
+      if (closedResults.length > 0) {
+        console.log(`[cloture] ${closedResults.length} créneau(x) clôturé(s)`);
+      }
+    } catch (err) {
+      console.error('[cloture] erreur job automatique:', err);
     }
-    if(j!=null){
-
-      let info11 = await funcDB.getMidiInfo(w,j*2)
-      if(info11==undefined) info11 = {}
-      
-      let info12 = await funcDB.getMidiInfo(w,j*2+1)
-      if(info12==undefined) info12 = {}
-      
-      if(now.getHours()==10 && now.getMinutes()==30 && info11.algo_auto>0){
-        await UserSelect.algoDeSelection(w,j*2)
-      }
-      if(now.getHours()==0 && now.getMinutes()==0 && info11.algo_auto==2){
-        await UserSelect.algoDeSelection(w,j*2)
-      }
-      if(now.getHours()==10 && now.getMinutes()==0 && info12.algo_auto>0){
-        await UserSelect.algoDeSelection(w,j*2+1)
-      }
-      if(now.getHours()==0 && now.getMinutes()==0 && info12.algo_auto==2){
-        await UserSelect.algoDeSelection(w,j*2+1)
-      }
-      if(now.getHours()==13 && now.getMinutes()==0 && j==3 && (info11.ouvert == 2 || info12.ouvert == 2 || info11.ouvert == 4 || info12.ouvert == 4)){
-        console.log(info11.ouvert)
-        User.sendNotifAll("Sondage",
-            "Répondez au sondage.",
-            '/assets/nav_bar/menu.png',
-            'menu')
-      }
-    }
+    isStartupLoop = false;
 
     //supprime automatiquement les tokens
     db.all("SELECT * FROM token", async(err, data) => {

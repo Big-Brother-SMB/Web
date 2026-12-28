@@ -8,7 +8,10 @@ const { subscribe } = require('diagnostics_channel');
 const https = require('https');
 const request = require('request');
 
-const jsonObj = JSON.parse(fs.readFileSync(path.join(__dirname,"..","..","code.json")));
+const codeJsonPath = path.join(__dirname,"..","..","code.json");
+const jsonObj = fs.existsSync(codeJsonPath)
+  ? JSON.parse(fs.readFileSync(codeJsonPath))
+  : (process.env.NODE_ENV === 'test' ? {} : (() => { throw new Error(`Missing config file: ${codeJsonPath}`); })());
 const py_token = jsonObj.admin
 const address = jsonObj.address
 const VAPID_PRIVATE_KEY = jsonObj.vapidPrivateKey
@@ -663,48 +666,94 @@ module.exports = class User{
       db.get("SELECT * FROM midi_list WHERE semaine=? and creneau=? and uuid=?",[semaine,creneau,uuid], (err, data) => {
         try {
           if(data!=undefined){
-            db.all("SELECT * FROM midi_amis WHERE semaine=? and creneau=? and uuid=?",[semaine,creneau,uuid], (err, data2) => {
+            db.all("SELECT * FROM midi_amis WHERE semaine=? and creneau=? and uuid=?",[semaine,creneau,uuid], (err2, data2) => {
               let list=[]
-              if(data!=undefined){
+              if(!err2 && Array.isArray(data2)){
                 data2.forEach(e=>{
                   list.push(e.amis)
                 })
               }
               data["amis"]=list
+              if(!data.statut){
+                data.statut = data.DorI == 1 ? 'SELECTIONNEE' : 'EN_ATTENTE'
+              }
               resolve(data)
             })
           }else{
             resolve({})
           }
-        }catch(e){console.error("U");;console.log('d17');;resolve({})}
+        }catch(e){console.error("U");console.log('d17');resolve({})}
       })
       setTimeout(reject,10000)
     })
   }
-  setMidiDemande(semaine,creneau,amis,DorI,scan,sandwich){
+  setMidiDemande(semaine,creneau,amis,DorI,scan,sandwich,meta={}){
     let uuid = this.uuid
-    db.get("SELECT * FROM midi_list where semaine=? and creneau=? and uuid=?",[semaine,creneau,uuid], (err, data) => {
-      if(data==undefined){
-        db.run("INSERT INTO midi_list(semaine,creneau,uuid,scan,DorI,sandwich,date) VALUES (?,?,?,?,?,?,?)",[semaine,creneau,uuid,scan,DorI,sandwich,new Date()])
-      } else{
-        if(sandwich==null)sandwich=data.sandwich
-        db.run("UPDATE midi_list SET scan=?,DorI=?,sandwich=? where semaine=? and creneau=? and uuid=?",[scan,DorI,sandwich,semaine,creneau,uuid])
-      }
-    })
-    db.serialize(()=>{
-      db.run("delete from midi_amis WHERE semaine=? and creneau=? and uuid=?",[semaine,creneau,uuid])
-      if(typeof amis == 'object'){
-        amis.forEach(e=>{
-          db.run("INSERT INTO midi_amis(semaine,creneau,uuid,amis) VALUES (?,?,?,?)",[semaine,creneau,uuid,e])
-        })
-      }
+    const nowIso = new Date().toISOString()
+    const safeAmis = Array.isArray(amis) ? amis : []
+    const menuOptionId = meta && meta.menuOptionId !== undefined ? meta.menuOptionId : undefined
+    const repasLabel = meta && meta.repas !== undefined ? meta.repas : undefined
+    const statutOverride = meta && meta.statut ? meta.statut : undefined
+    const targetStatut = statutOverride || (DorI ? 'SELECTIONNEE' : 'EN_ATTENTE')
+    return new Promise((resolve, reject) => {
+      db.get("SELECT * FROM midi_list where semaine=? and creneau=? and uuid=?",[semaine,creneau,uuid], (err, data) => {
+        if(err) return reject(err)
+        const finalSandwich = sandwich !== undefined && sandwich !== null ? sandwich : (data ? data.sandwich : null)
+        const finalOptionId = menuOptionId !== undefined ? menuOptionId : (data ? data.menu_option_id : null)
+        const finalRepas = repasLabel !== undefined ? repasLabel : (data ? data.repas : null)
+        const onDone = (err2) => {
+          if(err2) return reject(err2)
+          db.serialize(()=>{
+            db.run("delete from midi_amis WHERE semaine=? and creneau=? and uuid=?",[semaine,creneau,uuid])
+            safeAmis.forEach(e=>{
+              db.run("INSERT INTO midi_amis(semaine,creneau,uuid,amis) VALUES (?,?,?,?)",[semaine,creneau,uuid,e])
+            })
+            resolve(true)
+          })
+        }
+        if(data==undefined){
+          db.run(
+            "INSERT INTO midi_list(semaine,creneau,uuid,scan,DorI,sandwich,date,statut,menu_option_id,repas,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            [semaine,creneau,uuid,scan,DorI,finalSandwich,nowIso,targetStatut,finalOptionId,finalRepas,nowIso],
+            onDone
+          )
+        } else {
+          db.run(
+            "UPDATE midi_list SET scan=?,DorI=?,sandwich=?,statut=?,menu_option_id=?,repas=?,updated_at=? where semaine=? and creneau=? and uuid=?",
+            [scan,DorI,finalSandwich,targetStatut,finalOptionId,finalRepas,nowIso,semaine,creneau,uuid],
+            onDone
+          )
+        }
+      })
     })
   }
-  delMidiDemande(semaine,creneau){
+  delMidiDemande(semaine,creneau, { soft = false } = {}){
     let uuid = this.uuid
-    db.run("delete from midi_list where semaine=? and creneau=? and uuid=?",[semaine,creneau,uuid])
-    db.serialize(()=>{
-      db.run("delete from midi_amis WHERE semaine=? and creneau=? and uuid=?",[semaine,creneau,uuid])
+    const nowIso = new Date().toISOString()
+    return new Promise((resolve, reject) => {
+      db.serialize(()=>{
+        if(soft){
+          db.run(
+            "UPDATE midi_list SET DorI=0, scan=0, statut='ANNULEE', updated_at=? WHERE semaine=? and creneau=? and uuid=?",
+            [nowIso,semaine,creneau,uuid],
+            (err) => {
+              if(err) return reject(err)
+              db.run("delete from midi_amis WHERE semaine=? and creneau=? and uuid=?",[semaine,creneau,uuid], (err2) => {
+                if(err2) return reject(err2)
+                resolve(true)
+              })
+            }
+          )
+        } else {
+          db.run("delete from midi_list where semaine=? and creneau=? and uuid=?",[semaine,creneau,uuid], (err) => {
+            if(err) return reject(err)
+            db.run("delete from midi_amis WHERE semaine=? and creneau=? and uuid=?",[semaine,creneau,uuid], (err2) => {
+              if(err2) return reject(err2)
+              resolve(true)
+            })
+          })
+        }
+      })
     })
   }
 

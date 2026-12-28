@@ -1,4 +1,26 @@
-body, #popup-body , #popup-option, #popup{
+body, #popup-body , #popup-option, body:has(.repas) {
+  --repas-page: #141414;
+  --repas-surface: #232323;
+  --repas-field: #30343a;
+  --repas-border: #697888;
+  --repas-text: #f1f3f5;
+  --repas-heading: #d6edf5;
+  --repas-muted: #bbc8d3;
+  --repas-accent: #5ac0e2;
+  --repas-danger: #a63335;
+  --repas-success-bg: #173a28;
+  --repas-success-border: #528a68;
+  --repas-success-text: #b6e8c7;
+  --repas-warning-bg: #413415;
+  --repas-warning-border: #a28230;
+  --repas-warning-text: #ffdd89;
+  --repas-error-bg: #482626;
+  --repas-error-border: #a85b5b;
+  --repas-error-text: #ffc5c5;
+  --repas-color-scheme: dark;
+}
+
+#popup{
   background-color: rgb(20, 20, 20);
 }
 
@@ -115,10 +137,6 @@ vert {
   color: black;
 }
 
-#menuSemaine{
-  background-color: #42804e;
-}
-
 .ami {
   background-color: rgb(60, 60, 60);
   color: white;
@@ -197,4 +215,70 @@ input::placeholder{
 
 .greenLine{
   background-color: #104312;
+}
+
+/* Menus 6 semaines, réservation unifiée & accès restauration */
+.carte-card,
+.menu-week-card,
+.meal-choice-card {
+  background-color: rgb(35, 35, 35);
+  border-color: rgb(90, 90, 90);
+}
+
+.menu-day-box {
+  background-color: rgb(45, 45, 45);
+  border-color: rgb(90, 90, 90);
+}
+
+.menu-day-box.closed-day {
+  background-color: #4f2020;
+  border-color: #9e2a2b;
+}
+
+.menu-opt-pill,
+.carte-btn,
+.carte-tab,
+.cutoff-banner {
+  background-color: rgb(55, 55, 55);
+  color: #ffffff;
+  border-color: rgb(110, 110, 110);
+}
+
+.carte-tab.active,
+.carte-btn-primary {
+  background-color: #004155 !important;
+  border-color: #009DCF !important;
+  color: #ffffff !important;
+}
+
+.menu-opt-actions button {
+  background-color: rgb(40, 40, 40);
+  color: #ffffff;
+  border-color: rgb(110, 110, 110);
+}
+
+.carte-card h3,
+.menu-week-header,
+.menu-day-title,
+.meal-choice-card h3,
+.meal-category-title,
+.carte-label,
+.carte-empty,
+.meal-option-item label {
+  color: #ffffff;
+}
+
+.meal-option-item:hover,
+.carte-btn:hover {
+  background-color: rgb(70, 70, 70);
+}
+
+.new-token-box {
+  background-color: #4a3f10;
+  border-color: #d4a106;
+  color: #ffffff;
+}
+
+.carte-table th {
+  background-color: #2b3a4a;
 }

@@ -29,6 +29,7 @@ export async function init(common){
     let places = [];
 
     let ouvert = []
+    let reservationsOuvertes = []
     let cout = []
     let msg = []
 
@@ -56,6 +57,7 @@ export async function init(common){
         inscrits[j] = []
         inscrit[j] = [false, false]
         ouvert[j] = [0, 0]
+        reservationsOuvertes[j] = [false, false]
         cout[j] = [1, 1]
         msg[j] = ["",""]
         for (let h = 0; h < 2; h++) {
@@ -80,35 +82,23 @@ export async function init(common){
             }
         }
 
-        let info_menu = await common.socketAsync("getMenuThisWeek",week)
-        let menu
-        try{
-            menu = info_menu["menu"]
-        }catch(e){}
-        if (menu == null) {
-            menu = "inconnu pour le moment"
-        }
-        document.getElementById("menuSemaine").innerHTML = "<u>Menu de la semaine n°" + week + " :</u><br>" + menu
-
-
         let allHoraireMidi = await common.socketAsync("allHoraireMidi",{w:week})
+        let calendarDays = allHoraireMidi.calendar_days || []
         
         for (let j = 0; j < 4; j++) {
             for (let h = 0; h < 2; h++) {
                 let info_horaire = allHoraireMidi.info_horaire[j][h]
                 let my_demande = allHoraireMidi.my_demande[j][h]
                 let list_demandes = allHoraireMidi.list_demandes[j][h]
+                let dayCal = calendarDays[j] || null
 
                 placesTotal[j][h] = info_horaire["places"];
                 if(placesTotal[j][h]==null || placesTotal[j][h]==""){
                     placesTotal[j][h]=0
                 }
 
-                if (info_horaire.ouvert == null) {
-                    ouvert[j][h] = 0
-                } else {
-                    ouvert[j][h] = info_horaire.ouvert
-                }
+                reservationsOuvertes[j][h] = dayCal?.availability?.[h]?.open === true
+                ouvert[j][h] = reservationsOuvertes[j][h] ? 2 : (info_horaire.ouvert ?? 0)
 
                 if (info_horaire.cout != null) {
                     cout[j][h] = parseFloat(info_horaire.cout)
@@ -135,19 +125,20 @@ export async function init(common){
                 nbAmisInscrit[j][h] = 0
 
                 list_demandes.forEach(e => {
-                    if(e.DorI == 0){
-                        nbDemandes[j][h]++
-                        if (e.uuid == common.uuid) {
-                            demande[j][h] = true;
-                        } else {
-                            demandes[j][h].push(e.uuid)
-                        }
-                    }else if(e.DorI == 1){
+                    if(e.statut === 'ANNULEE') return
+                    if(e.statut === 'SELECTIONNEE' || e.DorI == 1){
                         nbInscrits[j][h]++
                         if (e.uuid == common.uuid) {
                             inscrit[j][h] = true;
                         } else {
                             inscrits[j][h].push(e.uuid)
+                        }
+                    }else if(e.statut !== 'NON_SELECTIONNEE'){
+                        nbDemandes[j][h]++
+                        if (e.uuid == common.uuid) {
+                            demande[j][h] = true;
+                        } else {
+                            demandes[j][h].push(e.uuid)
                         }
                     }
                 });
@@ -164,7 +155,7 @@ export async function init(common){
                         }
                     })
                 }
-                update(j, h);
+                update(j, h, dayCal, my_demande);
             }
 
         let jcorriger=j
@@ -177,7 +168,7 @@ export async function init(common){
     }
 
 
-    function update(j, h) {
+    function update(j, h, dayCal, my_demande) {
         places[j][h] = placesTotal[j][h] - nbInscrits[j][h];
         let coutPourcentage = common.round((cout[j][h] - 1) * 100)
         let textcout = ""
@@ -201,20 +192,15 @@ export async function init(common){
                 bouton[j][h].className="case midi green"
                 break;
             case 2:
-                if (places[j][h] <= 0) {
-                    bouton[j][h].className = "case midi red"
-                    text = "Plein"+ textcout;
-                } else {
-                    bouton[j][h].className = "case midi blue"
-                    text = nbDemandes[j][h] + " demandes pour " + places[j][h] + " places" + textcout
-                }
+                bouton[j][h].className = "case midi blue"
+                text = nbDemandes[j][h] + " en attente • " + nbInscrits[j][h] + " retenue(s)" + textcout
                 break;
             case 3:
                 text = "Foyer fermé<br>";
                 bouton[j][h].className="case midi red"
                 break;
             case 4:
-                text = "Fini"
+                text = "Clôturé"
                 bouton[j][h].className="case midi red"
                 break;
             case 5:
@@ -222,16 +208,31 @@ export async function init(common){
                 bouton[j][h].className="case midi default"
                 break;
         }
-        text+= "<br>" + msg[j][h];
-        if(ouvert[j][h]===2){
-            if (inscrit[j][h]) {
-                bouton[j][h].className = "case midi green"
-                text = "Vous êtes inscrit"
-            } else if (demande[j][h]) {
-                bouton[j][h].className = "case midi demande"
-                text = "Demande enregistrée"
-            }
 
+        const availability = dayCal?.availability?.[h]
+        if (availability && !availability.open && (ouvert[j][h] === 0 || ouvert[j][h] === 2)) {
+            bouton[j][h].className = "case midi default"
+            text = availability.reason || "Réservations fermées"
+        }
+
+        if (my_demande && my_demande.statut === 'SELECTIONNEE') {
+            bouton[j][h].className = "case midi green"
+            text = "SÉLECTIONNÉE" + (my_demande.repas ? "<br>" + my_demande.repas : "")
+        } else if (my_demande && my_demande.statut === 'NON_SELECTIONNEE') {
+            bouton[j][h].className = "case midi red"
+            text = "NON SÉLECTIONNÉE"
+        } else if (my_demande && my_demande.statut === 'ANNULEE') {
+            text += "<br><i>(Réservation annulée)</i>"
+        } else if (demande[j][h]) {
+            bouton[j][h].className = "case midi demande"
+            text = "EN ATTENTE" + (my_demande && my_demande.repas ? "<br>" + my_demande.repas : "")
+        }
+
+        if (availability?.open) {
+            text += "<br><small>Clôture : " + dayCal.window.closeLabel + "</small>"
+        }
+        text+= "<br>" + msg[j][h];
+        if(reservationsOuvertes[j][h]){
             if (nbAmis[j][h] == 1) {
                 text += " avec 1 ami"
                 if (nbAmisDemande[j][h] == 1) {
@@ -274,7 +275,7 @@ export async function init(common){
 
     function select(j, h) {
         const hInv = h==0?1:0
-        if(ouvert[j][h] == 2 && !demande[j][hInv] && !inscrit[j][hInv]){
+        if(demande[j][h] || (reservationsOuvertes[j][h] && !demande[j][hInv] && !inscrit[j][hInv])){
             common.loadpage("/midi/demande?j="+j+"&h="+h+"&w="+week)
         }
     }

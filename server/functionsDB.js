@@ -143,29 +143,6 @@ module.exports = class funcDB{
   
   
   //midi
-  static getMidiMenu(semaine){
-    return new Promise(function(resolve, reject) {
-      db.get("SELECT * FROM midi_menu where semaine=?",[semaine], (err, data) => {
-        try {
-          if(data!=undefined){
-            resolve(data)
-          }else{
-            resolve({})
-          }
-        }catch(e){console.error("fDB");;console.log('a4');;resolve({})}
-      })
-      setTimeout(reject,5000)
-    })
-  }
-  static setMidiMenu(semaine,menu,self){
-    db.get("SELECT * FROM midi_menu where semaine=?",[semaine], (err, data) => {
-      if(data==undefined){
-        db.run("INSERT INTO midi_menu(menu,self,semaine) VALUES (?,?,?)",[menu,self,semaine])
-      } else{
-        db.run("UPDATE midi_menu SET menu=?, self=? where semaine=?",[menu,self,semaine])
-      }
-    })
-  }
   static getMidiInfo(semaine,creneau){
     return new Promise(function(resolve, reject) {
       db.get("SELECT * FROM midi_info where semaine=? and creneau=?",[semaine,creneau], (err, data) => {
@@ -187,40 +164,50 @@ module.exports = class funcDB{
       setTimeout(reject,5000)
     })
   }
-  static setMidiInfo(semaine,creneau,cout,gratuit_prio,ouvert,perMin,places,prio_mode,nbSandwich,nbSandwich_vege,mode_sandwich,bonus_avance,algo_auto,msg,list_prio){
+  static setMidiInfo(semaine,creneau,cout,gratuit_prio,ouvert,perMin,places,prio_mode,nbSandwich=0,nbSandwich_vege=0,mode_sandwich=0,bonus_avance=0,algo_auto=0,msg='',list_prio=[]){
+    const safeListPrio = Array.isArray(list_prio) ? list_prio : []
     db.get("SELECT * FROM midi_info where semaine=? and creneau=?",[semaine,creneau], (err, data) => {
       if(data==undefined){
-        db.run("INSERT INTO midi_info(semaine,creneau,cout,gratuit_prio,ouvert,perMin,places,prio_mode,nbSandwich,nbSandwich_vege,mode_sandwich,bonus_avance,algo_auto,msg) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",[semaine,creneau,cout,gratuit_prio,ouvert,perMin,places,prio_mode,nbSandwich,nbSandwich_vege,mode_sandwich,bonus_avance,algo_auto,msg])
+        db.run("INSERT INTO midi_info(semaine,creneau,cout,gratuit_prio,ouvert,perMin,places,prio_mode,nbSandwich,nbSandwich_vege,mode_sandwich,bonus_avance,algo_auto,msg) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",[semaine,creneau,cout,gratuit_prio,ouvert,perMin,places,prio_mode,nbSandwich||0,nbSandwich_vege||0,mode_sandwich||0,bonus_avance||0,algo_auto||0,msg||''])
       } else{
-        db.run("UPDATE midi_info SET cout=?,gratuit_prio=?,ouvert=?,perMin=?,places=?,prio_mode=?,nbSandwich=?,nbSandwich_vege=?,mode_sandwich=?,bonus_avance=?,algo_auto=?,msg=? where semaine=? and creneau=?",[cout,gratuit_prio,ouvert,perMin,places,prio_mode,nbSandwich,nbSandwich_vege,mode_sandwich,bonus_avance,algo_auto,msg,semaine,creneau])
+        db.run("UPDATE midi_info SET cout=?,gratuit_prio=?,ouvert=?,perMin=?,places=?,prio_mode=?,nbSandwich=?,nbSandwich_vege=?,mode_sandwich=?,bonus_avance=?,algo_auto=?,msg=? where semaine=? and creneau=?",[cout,gratuit_prio,ouvert,perMin,places,prio_mode,nbSandwich||0,nbSandwich_vege||0,mode_sandwich||0,bonus_avance||0,algo_auto||0,msg||'',semaine,creneau])
       }
     })
     db.serialize(()=>{
       db.run("delete from midi_prio WHERE semaine=? and creneau=?",[semaine,creneau])
-      list_prio.forEach(e=>{
+      safeListPrio.forEach(e=>{
         db.run("INSERT INTO midi_prio(semaine,creneau,group2) VALUES (?,?,?)",[semaine,creneau,e])
       })
     })
   }
   static listMidiDemandes(semaine,creneau){
     return new Promise(function(resolve, reject) {
-      db.all("SELECT * FROM midi_list WHERE semaine=? and creneau=?",[semaine,creneau], (err, data) => {
+      db.all("SELECT * FROM midi_list WHERE semaine=? and creneau=?",[semaine,creneau], async (err, data) => {
         try {
-          if(data!=undefined){
-            for(let i=0;i<data.length;i++){
-              db.all("SELECT * FROM midi_amis WHERE semaine=? and creneau=? and uuid=?",[semaine,creneau,data[i].uuid], (err, data2) => {
-                let list=[]
-                data2.forEach(e=>{
-                  list.push(e.amis)
-                })
-                data[i]["amis"]=list
-              })
-            }
+          if(err){
+            console.error("fDB listMidiDemandes", err);
+            resolve([]);
+            return;
+          }
+          if(data!=undefined && data.length > 0){
+            await Promise.all(data.map((row) => new Promise((resRow) => {
+              db.all("SELECT amis FROM midi_amis WHERE semaine=? and creneau=? and uuid=?",[semaine,creneau,row.uuid], (err2, data2) => {
+                if(!err2 && Array.isArray(data2)){
+                  row["amis"] = data2.map(e => e.amis);
+                } else {
+                  row["amis"] = [];
+                }
+                if(!row.statut){
+                  row.statut = row.DorI == 1 ? 'SELECTIONNEE' : 'EN_ATTENTE';
+                }
+                resRow();
+              });
+            })));
             resolve(data)
           }else{
             resolve([])
           }
-        }catch(e){console.error("fDB");;console.log('a6');;resolve([])}
+        }catch(e){console.error("fDB");console.log('a6');resolve([])}
       })
       setTimeout(reject,5000)
     })
@@ -492,49 +479,6 @@ module.exports = class funcDB{
         }catch(e){console.error("fDB");;console.log('a-3');resolve(null)}
       })
       setTimeout(reject,5000)
-    })
-  }
-
-  //sondage menu
-  static getAllResultsMenu(semaine,menu){
-    return new Promise(function(resolve, reject) {
-      db.all("SELECT * FROM sondage_menu where semaine=? and menu=?",[semaine,menu], (err, data) => {
-        try {
-          if(data!=undefined){
-            resolve(data)
-          }else{
-            resolve([])
-          }
-        }catch(e){console.error("fDB");;console.log('a-4');resolve(null)}
-      })
-      setTimeout(reject,5000)
-    })
-  }
-
-  static getSondageMenu(uuid,semaine,menu){
-    return new Promise(function(resolve, reject) {
-      db.get("SELECT * FROM sondage_menu where uuid=? and semaine=? and menu=?",[uuid,semaine,menu], (err, data) => {
-        try {
-          if(data!=undefined){
-            resolve(data.note)
-          }else{
-            resolve(-1)
-          }
-        }catch(e){console.error("fDB");;console.log('a-5');resolve(null)}
-      })
-      setTimeout(reject,5000)
-    })
-  }
-
-  static setSondageMenu(uuid,semaine,menu,note){
-    db.get("SELECT * FROM sondage_menu where uuid=? and semaine=? and menu=?",[uuid,semaine,menu], (err, data) => {
-      if(note==-1){
-        db.run("DELETE FROM sondage_menu WHERE uuid=? and semaine=? and menu=?",[uuid,semaine,menu])
-      }else if(data==undefined){
-        db.run("INSERT INTO sondage_menu(uuid,semaine,menu,note) VALUES (?,?,?,?)",[uuid,semaine,menu,note])
-      } else{
-        db.run("UPDATE sondage_menu SET note=? where uuid=? and semaine=? and menu=?",[note,uuid,semaine,menu])
-      }
     })
   }
 

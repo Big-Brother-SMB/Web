@@ -1,4 +1,12 @@
 <p id="info"></p>
+<p id="cutoffInfo" class="cutoff-banner"></p>
+<p id="statutBadge" class="statut-badge cache"></p>
+
+<div id="mealChoiceSection" class="meal-choice-card">
+    <h2>Choix du repas (obligatoire)</h2>
+    <p id="menuStatusMsg" class="menu-status-msg cache"></p>
+    <div id="mealOptionsList"></div>
+</div>
 
 <div class="doubleListe">
     <div>
@@ -9,27 +17,18 @@
     <div>
         <p>Je mange avec :</p>
         <button id="toutRetirer" class="btn list">Tout retirer</button>
-        <div class="listAmis" id="listeMange" ></div>
+        <div class="listAmis" id="listeMange"></div>
     </div>
 </div>
 
 <p id="attentionAmis"></p>
-
-<form id="sandwich" class="cache">
-    <p>Sandwich?</p>
-    <p style="font-size: 1em;">Si possible (dans la limite des stocks disponibles)</p>
-    <input type="radio" name="sandwich" value="0"/><label for="sandwich">Je ne veux pas de sandwich</label><br>
-    <input type="radio" name="sandwich" value="1"/><label for="sandwich">J'aimerais un sandwich</label><br>
-    <input type="radio" name="sandwich" value="2" class="cache"/><label for="sandwich" class="cache">J'aimerais ABSOLUMENT un sandwich</label>
-    <p style="font-size: 1em;">(Votre demande <b>ne</b> garantie <b>pas</b> d'avoir un sandwich)</p>
-</form>
-
+<p id="formError" class="form-error cache"></p>
 
 <div id="DIVdepot" class="cache">
-    <p>Déposer la demande?</p>
+    <p>Déposer la réservation ?</p>
     <div>
-        <button id="envoyer" class="btn envoyer">OUI</button>
-        <button id="annuler" class="btn envoyer">NON</button>
+        <button id="envoyer" class="btn envoyer">Confirmer</button>
+        <button id="annuler" class="btn envoyer">Annuler</button>
     </div>
 </div>
 

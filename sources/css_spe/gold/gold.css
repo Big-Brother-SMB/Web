@@ -60,12 +60,6 @@
     color: white;
   }
 
-  #menuSemaine{
-    background-image: url('/css_spe/gold/ardoise.jpg');
-    background-size: cover;
-    color: #fcf6f0 !important;
-  }
-  
 
   #disconnect{
     font-family: 'valkyrie';

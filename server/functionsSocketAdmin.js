@@ -1,12 +1,22 @@
 const funcDB = require('./functionsDB.js')
 const User = require('./User.js')
 const UserSelect = require('./UserSelect.js')
+const calendar = require('./midi/calendar.js')
+const menuAdapter = require('./midi/menuAdapter.js')
+const closureService = require('./midi/closureService.js')
+const cateringAccess = require('./midi/cateringAccess.js')
+const { run, all } = require('./midi/dbHelpers.js')
 let io = null
+let db = null
 
 
 module.exports = class funcSocket{
     static init(io_externe){
         io = io_externe
+    }
+
+    static setDB(newdb){
+        db = newdb
     }
 
     static setMyAdminMode(socket,user){
@@ -59,16 +69,6 @@ module.exports = class funcSocket{
                 funcDB.setVar("banderole",req)
                 socket.emit('setBanderole',"ok")
             }catch(e){console.error("fsA5");}
-        })
-    }
-
-    static setMenu(socket,user){
-        socket.on('setMenu',async req => {
-            if(await user.admin == 0 || await user.admin == null) return
-            try{
-                funcDB.setMidiMenu(req.semaine,req.menu,req.self)
-                socket.emit('setMenu',"ok")
-            }catch(e){console.error("fsA6");}
         })
     }
 
@@ -142,7 +142,7 @@ module.exports = class funcSocket{
             try{
                 let user = new User(msg[3])
                 let info = await user.getMidiDemande(msg[0],msg[1]*2+msg[2])
-                await user.setMidiDemande(msg[0],msg[1]*2+msg[2],info.amis,info.DorI,msg[4])
+                await user.setMidiDemande(msg[0],msg[1]*2+msg[2],info.amis,info.DorI,msg[4],undefined,{ statut: info.statut })
                 socket.emit('scan','ok')
             }catch(e){console.error("fsA11");}
         })
@@ -543,15 +543,6 @@ module.exports = class funcSocket{
         });
     }
 
-    static getAllResultsMenu(socket,user){
-        socket.on('getAllResultsMenu', async req => {
-            if(await user.admin == 0 || await user.admin == null) return
-            try{
-                socket.emit('getAllResultsMenu',await funcDB.getAllResultsMenu(req.w,req.j))
-            }catch(e){console.error("fsA44");}
-        });
-    }
-
     //Lieu
     static setLieuInfo(socket,user){
         socket.on('setLieuInfo',async req => {
@@ -621,6 +612,257 @@ module.exports = class funcSocket{
                 await funcDB.reset_db()
                 socket.emit('resetDB',"ok")
             }catch(e){console.error("fsA53");}
+        })
+    }
+
+    //-------------------- Menus des six prochaines semaines --------------------
+
+    static getMenuRange(socket,user){
+        socket.on('getMenuRange', async req => {
+            if(await user.admin == 0 || await user.admin == null) return
+            try{
+                const startDate = req && req.startDate ? req.startDate : calendar.getMondayOfDateStr(calendar.getDateParts(new Date()).dateStr)
+                const weeks = req && req.weeks ? Math.max(1, Math.min(12, Number(req.weeks))) : 6
+                const endDate = req && req.endDate ? req.endDate : calendar.addCalendarDays(startDate, weeks * 7 - 1)
+                const options = await menuAdapter.getAdapter().getOptionsForRange(startDate, endDate, { activeOnly: false })
+                const closedRows = await all(db, 'SELECT date, motif FROM midi_fermetures WHERE date >= ? AND date <= ? ORDER BY date ASC', [startDate, endDate])
+                // Indique combien de réservations utilisent chaque choix.
+                const resCountsRows = await all(
+                    db,
+                    `SELECT menu_option_id, COUNT(*) AS cnt FROM midi_list
+                     WHERE menu_option_id IS NOT NULL AND (statut IS NULL OR statut IN ('EN_ATTENTE','SELECTIONNEE'))
+                     GROUP BY menu_option_id`
+                )
+                const countsMap = new Map(resCountsRows.map(r => [r.menu_option_id, Number(r.cnt)]))
+                const enriched = options.map(o => ({ ...o, reservationCount: countsMap.get(o.id) || 0 }))
+                socket.emit('getMenuRange', { startDate, endDate, options: enriched, fermetures: closedRows })
+            }catch(e){
+                console.error("getMenuRange", e)
+                socket.emit('getMenuRange', { options: [], fermetures: [], error: e.message })
+            }
+        })
+    }
+
+    static saveMenuOption(socket,user){
+        socket.on('saveMenuOption', async req => {
+            if(await user.admin == 0 || await user.admin == null) return
+            try{
+                const res = await menuAdapter.getAdapter().saveOption(req || {})
+                socket.emit('saveMenuOption', { ok: true, ...res })
+            }catch(e){
+                socket.emit('saveMenuOption', { ok: false, error: e.message })
+            }
+        })
+    }
+
+    static deleteMenuOption(socket,user){
+        socket.on('deleteMenuOption', async req => {
+            if(await user.admin == 0 || await user.admin == null) return
+            try{
+                const res = await menuAdapter.getAdapter().deleteOption(req && req.id)
+                socket.emit('deleteMenuOption', res)
+            }catch(e){
+                socket.emit('deleteMenuOption', { deleted: false, message: e.message })
+            }
+        })
+    }
+
+    static duplicateMenuDay(socket,user){
+        socket.on('duplicateMenuDay', async req => {
+            if(await user.admin == 0 || await user.admin == null) return
+            try{
+                const res = await menuAdapter.getAdapter().duplicateDay(req.sourceDate, req.targetDate)
+                socket.emit('duplicateMenuDay', { ok: true, ...res })
+            }catch(e){
+                socket.emit('duplicateMenuDay', { ok: false, error: e.message })
+            }
+        })
+    }
+
+    static duplicateMenuWeek(socket,user){
+        socket.on('duplicateMenuWeek', async req => {
+            if(await user.admin == 0 || await user.admin == null) return
+            try{
+                const res = await menuAdapter.getAdapter().duplicateWeek(req.sourceMonday, req.targetMonday)
+                socket.emit('duplicateMenuWeek', { ok: true, ...res })
+            }catch(e){
+                socket.emit('duplicateMenuWeek', { ok: false, error: e.message })
+            }
+        })
+    }
+
+    static importMenuCsv(socket,user){
+        socket.on('importMenuCsv', async req => {
+            if(await user.admin == 0 || await user.admin == null) return
+            try{
+                const res = await menuAdapter.getAdapter().importFromCsv(req && req.csvText)
+                socket.emit('importMenuCsv', res)
+            }catch(e){
+                socket.emit('importMenuCsv', { ok: false, errors: [e.message], warnings: [] })
+            }
+        })
+    }
+
+    static getMenuCsvTemplate(socket,user){
+        socket.on('getMenuCsvTemplate', async () => {
+            if(await user.admin == 0 || await user.admin == null) return
+            socket.emit('getMenuCsvTemplate', menuAdapter.getCsvTemplate())
+        })
+    }
+
+    //-------------------- Fermetures exceptionnelles / jours fériés --------------------
+
+    static getMidiFermetures(socket,user){
+        socket.on('getMidiFermetures', async () => {
+            if(await user.admin == 0 || await user.admin == null) return
+            try{
+                const rows = await all(db, 'SELECT * FROM midi_fermetures ORDER BY date ASC')
+                socket.emit('getMidiFermetures', rows)
+            }catch(e){
+                socket.emit('getMidiFermetures', [])
+            }
+        })
+    }
+
+    static addMidiFermeture(socket,user){
+        socket.on('addMidiFermeture', async req => {
+            if(await user.admin == 0 || await user.admin == null) return
+            try{
+                calendar.parseYMD(req.date)
+                const actor = (await user.email) || user.uuid
+                await run(
+                    db,
+                    `INSERT INTO midi_fermetures(date, motif, created_by, created_at)
+                     VALUES (?, ?, ?, ?)
+                     ON CONFLICT(date) DO UPDATE SET motif=excluded.motif`,
+                    [req.date, String(req.motif || 'Fermeture exceptionnelle').trim(), actor, new Date().toISOString()]
+                )
+                socket.emit('addMidiFermeture', { ok: true })
+            }catch(e){
+                socket.emit('addMidiFermeture', { ok: false, error: e.message })
+            }
+        })
+    }
+
+    static removeMidiFermeture(socket,user){
+        socket.on('removeMidiFermeture', async req => {
+            if(await user.admin == 0 || await user.admin == null) return
+            try{
+                await run(db, 'DELETE FROM midi_fermetures WHERE date=?', [req.date])
+                socket.emit('removeMidiFermeture', { ok: true })
+            }catch(e){
+                socket.emit('removeMidiFermeture', { ok: false, error: e.message })
+            }
+        })
+    }
+
+    //-------------------- Fermeture manuelle et historique --------------------
+
+    static forceCloseMidiDay(socket,user){
+        socket.on('forceCloseMidiDay', async req => {
+            if(await user.admin == 0 || await user.admin == null) return
+            try{
+                const dateStr = req && req.date
+                calendar.parseYMD(dateStr)
+                const res = await closureService.closeDay(db, dateStr, { triggerType: 'MANUAL' })
+                socket.emit('forceCloseMidiDay', { ok: true, ...res })
+            }catch(e){
+                socket.emit('forceCloseMidiDay', { ok: false, error: e.message })
+            }
+        })
+    }
+
+    static forceCloseMidiSlot(socket,user){
+        socket.on('forceCloseMidiSlot', async req => {
+            if(await user.admin == 0 || await user.admin == null) return
+            try{
+                const dateStr = calendar.dateStrFromWeekAndJ(Number(req.w), Number(req.j))
+                const res = await closureService.closeSlot(db, {
+                    date: dateStr,
+                    semaine: Number(req.w),
+                    creneau: Number(req.j) * 2 + Number(req.h),
+                    triggerType: 'MANUAL',
+                })
+                socket.emit('forceCloseMidiSlot', { ok: true, ...res })
+            }catch(e){
+                socket.emit('forceCloseMidiSlot', { ok: false, error: e.message })
+            }
+        })
+    }
+
+    static getClosureLogs(socket,user){
+        socket.on('getClosureLogs', async req => {
+            if(await user.admin == 0 || await user.admin == null) return
+            try{
+                const logs = await closureService.getClosureLogs(db, req && req.limit)
+                socket.emit('getClosureLogs', logs)
+            }catch(e){
+                socket.emit('getClosureLogs', [])
+            }
+        })
+    }
+
+    static getDayTotalsAdmin(socket,user){
+        socket.on('getDayTotalsAdmin', async req => {
+            if(await user.admin == 0 || await user.admin == null) return
+            try{
+                const totals = await closureService.computeTotalsForDate(db, req && req.date)
+                socket.emit('getDayTotalsAdmin', { ok: true, ...totals })
+            }catch(e){
+                socket.emit('getDayTotalsAdmin', { ok: false, error: e.message })
+            }
+        })
+    }
+
+    //-------------------- Liens vers la page de restauration --------------------
+
+    static listRestaurationTokens(socket,user){
+        socket.on('listRestaurationTokens', async () => {
+            if(await user.admin == 0 || await user.admin == null) return
+            try{
+                socket.emit('listRestaurationTokens', await cateringAccess.listTokens(db))
+            }catch(e){
+                socket.emit('listRestaurationTokens', [])
+            }
+        })
+    }
+
+    static createRestaurationToken(socket,user){
+        socket.on('createRestaurationToken', async req => {
+            if(await user.admin == 0 || await user.admin == null) return
+            try{
+                const actor = (await user.email) || user.uuid
+                const created = await cateringAccess.createToken(db, { label: req && req.label, createdBy: actor })
+                socket.emit('createRestaurationToken', { ok: true, ...created })
+            }catch(e){
+                socket.emit('createRestaurationToken', { ok: false, error: e.message })
+            }
+        })
+    }
+
+    static revokeRestaurationToken(socket,user){
+        socket.on('revokeRestaurationToken', async req => {
+            if(await user.admin == 0 || await user.admin == null) return
+            try{
+                const actor = (await user.email) || user.uuid
+                const res = await cateringAccess.revokeToken(db, { id: req && req.id, actor })
+                socket.emit('revokeRestaurationToken', res)
+            }catch(e){
+                socket.emit('revokeRestaurationToken', { ok: false, error: e.message })
+            }
+        })
+    }
+
+    static rotateRestaurationToken(socket,user){
+        socket.on('rotateRestaurationToken', async req => {
+            if(await user.admin == 0 || await user.admin == null) return
+            try{
+                const actor = (await user.email) || user.uuid
+                const res = await cateringAccess.rotateToken(db, { id: req && req.id, actor })
+                socket.emit('rotateRestaurationToken', res)
+            }catch(e){
+                socket.emit('rotateRestaurationToken', { ok: false, error: e.message })
+            }
         })
     }
 

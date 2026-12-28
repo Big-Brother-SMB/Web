@@ -38,9 +38,6 @@ export async function init(common){
         places = 30
     }
     let prio_mode = 0
-    let nbSandwich = 0
-    let nbSandwich_vege = 0
-    let mode_sandwich = 1
     let bonus_avance = 1.1
     let algo_auto = 0
     let message = ""
@@ -64,33 +61,41 @@ export async function init(common){
         listDemandes = await common.socketAsync('listDemandes',{w:w,j:j,h:h})
         inscrits=0
         demandes=0
-        let sandwich_tab = [0,0,0,0]
-        let sandwich_tab_inscrit = [0,0,0,0]
+        let nonSelectionnees = 0
+        let annulees = 0
+        const byChoice = new Map()
         listDemandes.forEach(function (child) {
-            if(child.DorI==1){
+            const st = child.statut || (child.DorI == 1 ? 'SELECTIONNEE' : 'EN_ATTENTE')
+            if (st === 'ANNULEE') {
+                annulees++
+                return
+            }
+            if (st === 'NON_SELECTIONNEE') {
+                nonSelectionnees++
+                return
+            }
+            if (st === 'SELECTIONNEE' || child.DorI == 1) {
                 inscrits++
-                if(child.sandwich>=0 && child.sandwich<=2){
-                    sandwich_tab_inscrit[child.sandwich+1]++
-                }
-            }else{
+            } else {
                 demandes++
             }
-            if(child.sandwich===null){
-                sandwich_tab[0]++
-            }else if(child.sandwich>=0 && child.sandwich<=2){
-                sandwich_tab[child.sandwich+1]++
-            }
+            const label = child.repas || 'Choix non précisé'
+            byChoice.set(label, (byChoice.get(label) || 0) + 1)
         });
         document.getElementById("demandes").innerHTML = "demandes (" + demandes + ")"
         document.getElementById("inscrits").innerHTML = "inscrits (" + inscrits + ")"
 
-
-        document.getElementById("p sandwich").innerHTML = "null: " + sandwich_tab[0]
-                                                        + "<br>NON: "  + sandwich_tab[1]
-                                                        + "<br>OUI: "  + sandwich_tab[2]
-                                                        + "<br>Inscrit: "
-                                                        + "<br>Sandwich: "  + sandwich_tab_inscrit[2]
-                                                        /*+ "<br>ABSOLUMENT: "  + sandwich_tab[3]*/
+        let html = "<strong>En attente :</strong> " + demandes +
+            " • <strong>Sélectionnées :</strong> " + inscrits +
+            " • <strong>Non sélectionnées :</strong> " + nonSelectionnees +
+            " • <strong>Annulées :</strong> " + annulees
+        if (byChoice.size > 0) {
+            html += "<br><br><strong>Répartition par choix :</strong><br>"
+            for (const [label, count] of byChoice.entries()) {
+                html += "• " + label + " : <strong>" + count + "</strong><br>"
+            }
+        }
+        document.getElementById("slotClosureSummary").innerHTML = html
     }
     await reloadInfoHoraire()
 
@@ -121,18 +126,6 @@ export async function init(common){
     
     if(info.prio_mode != null){
         prio_mode = info.prio_mode
-    }
-
-    if(info.nbSandwich != null){
-        nbSandwich = info.nbSandwich
-    }
-
-    if(info.nbSandwich_vege != null){
-        nbSandwich_vege = info.nbSandwich_vege
-    }
-
-    if(info.mode_sandwich != null){
-        mode_sandwich = info.mode_sandwich
     }
 
     if(info.bonus_avance != null){
@@ -195,8 +188,8 @@ export async function init(common){
                     
                     if(mode == "j"){ // Appliquer au jour entier
                         if(confirm("Appliquer le mode '" + modeName + "' aux 2 créneaux du jour?")) {
-                            await common.socketAdminAsync('setMidiInfo',{w:w,j:x,h:0,cout:cout,gratuit_prio:gratuit_prio,ouvert:selectedMode,perMin:perMin,places:places,prio_mode:prio_mode,nbSandwich:nbSandwich,nbSandwich_vege:nbSandwich_vege,mode_sandwich:mode_sandwich,bonus_avance:bonus_avance,algo_auto:algo_auto,msg:message,list_prio:list_prio})
-                            await common.socketAdminAsync('setMidiInfo',{w:w,j:x,h:1,cout:cout,gratuit_prio:gratuit_prio,ouvert:selectedMode,perMin:perMin,places:places,prio_mode:prio_mode,nbSandwich:nbSandwich,nbSandwich_vege:nbSandwich_vege,mode_sandwich:mode_sandwich,bonus_avance:bonus_avance,algo_auto:algo_auto,msg:message,list_prio:list_prio})
+                            await common.socketAdminAsync('setMidiInfo',{w:w,j:x,h:0,cout:cout,gratuit_prio:gratuit_prio,ouvert:selectedMode,perMin:perMin,places:places,prio_mode:prio_mode,bonus_avance:bonus_avance,algo_auto:algo_auto,msg:message,list_prio:list_prio})
+                            await common.socketAdminAsync('setMidiInfo',{w:w,j:x,h:1,cout:cout,gratuit_prio:gratuit_prio,ouvert:selectedMode,perMin:perMin,places:places,prio_mode:prio_mode,bonus_avance:bonus_avance,algo_auto:algo_auto,msg:message,list_prio:list_prio})
                             alert("Le jour a été mis à jour!")
                             location.reload()
                         }
@@ -204,7 +197,7 @@ export async function init(common){
                         if(confirm("Appliquer le mode '" + modeName + "' à TOUTE la semaine (8 créneaux)?")) {
                             for(let jour = 0; jour < 4; jour++) {
                                 for(let heure = 0; heure < 2; heure++) {
-                                    await common.socketAdminAsync('setMidiInfo',{w:w,j:jour,h:heure,cout:cout,gratuit_prio:gratuit_prio,ouvert:selectedMode,perMin:perMin,places:places,prio_mode:prio_mode,nbSandwich:nbSandwich,nbSandwich_vege:nbSandwich_vege,mode_sandwich:mode_sandwich,bonus_avance:bonus_avance,algo_auto:algo_auto,msg:message,list_prio:list_prio})
+                                    await common.socketAdminAsync('setMidiInfo',{w:w,j:jour,h:heure,cout:cout,gratuit_prio:gratuit_prio,ouvert:selectedMode,perMin:perMin,places:places,prio_mode:prio_mode,bonus_avance:bonus_avance,algo_auto:algo_auto,msg:message,list_prio:list_prio})
                                 }
                             }
                             alert("La semaine a été mise à jour!")
@@ -293,35 +286,27 @@ export async function init(common){
         reloadInfoHoraire()
     })
 
-    //-------------------------------Sandwich-------------------------------
+    //-------------------------------Fermeture manuelle-------------------------------
 
-
-    const listModeSandwich = ["Désactivé","Sondage"/*,"Sélection","Sélection avec exclusion"*/]
-    let divModeSandwich = document.getElementById("mode sandwich")
-    for(let i in listModeSandwich){
-        let opt = document.createElement("option")
-        opt.innerHTML = listModeSandwich[i]
-        divModeSandwich.appendChild(opt);
-    }
-    divModeSandwich.selectedIndex = mode_sandwich
-    divModeSandwich.addEventListener("change", async function() {
-        mode_sandwich = this.selectedIndex
-        setMidiInfo()
-    });
-
-    let inNbSandwich = document.getElementById("nbSandwich")
-    inNbSandwich.value = nbSandwich
-    inNbSandwich.addEventListener("input", async function() {
-        nbSandwich = inNbSandwich.value
-        setMidiInfo()
-    });
-
-    let inNbSandwich_vege = document.getElementById("nbSandwich_vege")
-    inNbSandwich_vege.value = nbSandwich_vege
-    inNbSandwich_vege.addEventListener("input", async function() {
-        nbSandwich_vege = inNbSandwich_vege.value
-        setMidiInfo()
-    });
+    document.getElementById("btnForceCloseSlot").addEventListener("click", async function() {
+        if (!confirm("Clôturer ce créneau ?")) return
+        const btn = this
+        btn.disabled = true
+        btn.textContent = "Clôture..."
+        const rep = await common.socketAdminAsync('forceCloseMidiSlot', { w: w, j: j, h: h }, 60000)
+        if (rep && rep.ok) {
+            if (rep.alreadyClosed) {
+                alert("Déjà clôturé.")
+            } else {
+                alert("Créneau clôturé : " + rep.totalSelectionnes + " sélectionné(s), " + rep.totalNonSelectionnes + " non sélectionné(s).")
+            }
+        } else {
+            alert("Erreur : " + ((rep && rep.error) || "inconnue"))
+        }
+        btn.disabled = false
+        btn.textContent = "Clôturer ce créneau"
+        reloadInfoHoraire()
+    })
 
     //------------------------------------Prioritaires-------------------------------------
 
@@ -559,7 +544,6 @@ export async function init(common){
     });
 
     async function setMidiInfo(){
-        console.log({w:w,j:j,h:h,cout:cout,gratuit_prio:gratuit_prio,ouvert:ouvert,perMin:perMin,places:places,prio_mode:prio_mode,nbSandwich:nbSandwich,nbSandwich_vege:nbSandwich_vege,mode_sandwich:mode_sandwich,bonus_avance:bonus_avance,algo_auto:algo_auto,msg:message,list_prio:list_prio})
-        await common.socketAdminAsync('setMidiInfo',{w:w,j:j,h:h,cout:cout,gratuit_prio:gratuit_prio,ouvert:ouvert,perMin:perMin,places:places,prio_mode:prio_mode,nbSandwich:nbSandwich,nbSandwich_vege:nbSandwich_vege,mode_sandwich:mode_sandwich,bonus_avance:bonus_avance,algo_auto:algo_auto,msg:message,list_prio:list_prio})
+        await common.socketAdminAsync('setMidiInfo',{w:w,j:j,h:h,cout:cout,gratuit_prio:gratuit_prio,ouvert:ouvert,perMin:perMin,places:places,prio_mode:prio_mode,bonus_avance:bonus_avance,algo_auto:algo_auto,msg:message,list_prio:list_prio})
     }
 }
