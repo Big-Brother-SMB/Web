@@ -1,4 +1,4 @@
-const cacheName = "PWA-v26";
+const cacheName = "PWA-v27";
 const appShellFiles = [
             '/share/manifest.json',
             '/assets/logo.png',
@@ -48,26 +48,38 @@ self.addEventListener("activate",(event)=>{
     );
 })
 
-self.addEventListener("fetch",(event)=>{
-    //console.log(`[Service Worker] Fetching resource: ${event.request.url}`)
+self.addEventListener('fetch', (event) => {
+    // On ne traite que les requêtes GET
+    if (event.request.method !== 'GET') return;
+
     event.respondWith(
-        (async () => {
-            const r = await caches.match(event.request);
-            if (r) {return r;}
-            try{
-                let response = await fetch(event.request)
-                //const cache = await caches.open(cacheName);
-                //cache.put(event.request, response.clone());
+        fetch(event.request)
+            .then((response) => {
+                // Toujours retourner la réponse !
                 return response;
-            }catch(e){}
-        })(),
+            })
+            .catch(async () => {
+                // 1. On essaie le cache
+                const cached = await caches.match(event.request);
+                if (cached) return cached;
+
+                // 2. Fallback optionnel (si mis en cache à l'install)
+                const offlinePage = await caches.match('/offline.html');
+                if (offlinePage) return offlinePage;
+
+                // 3. Dernier recours garanti : jamais undefined
+                return new Response('Hors ligne ou ressource indisponible', {
+                    status: 503,
+                    headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+                });
+            })
     );
-})
+});
 
 self.addEventListener('push',(event)=>{
     const data = event.data ? event.data.json() : {};
     event.waitUntil(self.registration.showNotification(data.title, data))
-    
+
     console.log(data.user_id,user)
 
     if(notifAccept && data.user_id == user) {
