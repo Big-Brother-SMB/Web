@@ -52,7 +52,8 @@ export async function init(common){
                     document.getElementById("circle-pass-img").setAttribute("src","/assets/pass/ok.png")
                 }
                 
-                if(my_demande.sandwich!=0 && my_demande.sandwich!=null && my_demande.sandwich!=undefined){
+                const isSandwichChoice = (my_demande.repas && String(my_demande.repas).toLowerCase().includes("sandwich")) || (my_demande.sandwich!=0 && my_demande.sandwich!=null && my_demande.sandwich!=undefined)
+                if(isSandwichChoice){
                     document.getElementById("circle-pass-img").setAttribute("src","/assets/pass/sandwich.png")
                 }
                 if(info_horaire.prio.indexOf(common.classe)!=-1){
@@ -78,7 +79,8 @@ export async function init(common){
             document.getElementById("circle-pass-img").setAttribute("src","/assets/pass/croix.png")
         }
 
-        if(my_demande.sandwich!=0 && my_demande.sandwich!=null && my_demande.sandwich!=undefined){
+        const showSandwichBadge = (my_demande.repas && String(my_demande.repas).toLowerCase().includes("sandwich")) || (my_demande.sandwich!=0 && my_demande.sandwich!=null && my_demande.sandwich!=undefined)
+        if(showSandwichBadge){
             document.getElementById('sandwich').classList.remove("cache");
         }
     }catch(e){console.error(e)}

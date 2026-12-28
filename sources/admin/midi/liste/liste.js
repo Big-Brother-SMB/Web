@@ -69,6 +69,14 @@ export async function init(common){
         col.innerHTML=user.classe
         user.ligne.appendChild(col)
 
+        let colRepas = document.createElement("td")
+        colRepas.textContent = (user.demande && user.demande.repas) ? user.demande.repas : "—"
+        user.ligne.appendChild(colRepas)
+
+        let colStatut = document.createElement("td")
+        colStatut.textContent = (user.demande && user.demande.statut) ? user.demande.statut : (user.demande && user.demande.DorI ? "SELECTIONNEE" : "EN_ATTENTE")
+        user.ligne.appendChild(colStatut)
+
         let colD= document.createElement("td")
         let colI= document.createElement("td")
         if(!user.demande.DorI){
