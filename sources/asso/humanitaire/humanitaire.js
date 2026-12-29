@@ -21,7 +21,7 @@ export async function init(common){
         
                 let titre = document.createElement("p")
                 titre.className="titre"
-                titre.innerHTML=post.title
+                titre.textContent=post.title
                 div.appendChild(titre)
         
                 let texte = document.createElement("p")
@@ -94,14 +94,20 @@ export async function init(common){
             btn.addEventListener("click",()=>{
                 common.popUp_Active("Upload Image",
                     "<form action='/fileupload/image' method='post' enctype='multipart/form-data'>\n"
-                    +"  <input type='text' name='title' placeholder='Titre' value='" + title.value + "'><br>\n"
-                    +"  <input type='file' name='file' class='btn'><br>\n"
-                    +"  <input style='display: none;' type='text' name='token' value='" + common.key + "'>\n"
-                    +"  <input style='display: none;' type='text' name='group' value='" + group_name + "'>\n"
-                    +"  <input style='display: none;' type='text' name='id' value='" + id + "'>\n"
-                    +"  <input style='display: none;' type='text' name='date' value='" + date.toString() + "'>\n"
+                    +"  <input type='text' name='title' placeholder='Titre' maxlength='255' required><br>\n"
+                    +"  <input type='file' name='file' class='btn' accept='image/jpeg,image/png,image/gif' required><br>\n"
+                    +"  <input type='hidden' name='token'>\n"
+                    +"  <input type='hidden' name='group'>\n"
+                    +"  <input type='hidden' name='id'>\n"
+                    +"  <input type='hidden' name='date'>\n"
                     +"  <input type='submit' class='btn'>\n"
                     +"</form>",async (btn)=>{
+                    const fields = document.querySelector('#popup-body form').elements
+                    fields.namedItem('title').value = title.value
+                    fields.namedItem('token').value = common.key
+                    fields.namedItem('group').value = group_name
+                    fields.namedItem('id').value = id
+                    fields.namedItem('date').value = date.toString()
                     btn.innerHTML='Annuler'
                     btn.addEventListener("click",()=>{
                         common.popUp_Stop()

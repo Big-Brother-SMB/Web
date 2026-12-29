@@ -1,5 +1,6 @@
 const { jobs } = require('googleapis/build/src/apis/jobs');
 const uuidG = require('uuid');
+const { get, run } = require('./midi/dbHelpers.js');
 let db
 
 module.exports = class funcDB{
@@ -483,6 +484,24 @@ module.exports = class funcDB{
   }
 
   //post
+
+  static getPostGroup(id) {
+    return get(db, 'SELECT group2 FROM post WHERE id = ?', [id]);
+  }
+
+  static async setImagePost({ id, from, group, title, text, date }, existingPost) {
+    const result = existingPost
+      ? await run(db, `
+          UPDATE post SET from2 = ?, group2 = ?, title = ?, text = ?, date = ?
+          WHERE id = ? AND group2 IS ?
+          AND NOT EXISTS (SELECT 1 FROM post WHERE id = ? AND group2 IS NOT ?)
+        `, [from, group, title, text, date, id, existingPost.group2, id, existingPost.group2])
+      : await run(db, `
+          INSERT INTO post (id, from2, group2, title, text, date)
+          SELECT ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM post WHERE id = ?)
+        `, [id, from, group, title, text, date, id]);
+    return result.changes > 0;
+  }
 
   static setPost(id,from,group,title,text,date){
     db.get("SELECT * FROM post where id=?",[id], (err, data) => {
