@@ -1,83 +1,74 @@
-# 📥 Guide d'Installation (Environnement Local)
+# Installation locale
 
-Ce guide t'explique pas à pas comment installer le projet du **Foyer Lycéen SMB** sur ton ordinateur personnel afin de coder et tester tes modifications en local avant de les publier.
+[Sommaire](README.md)
 
----
+## 1. Installer les outils
 
-## 1. Prérequis et outils à installer
+Installe [Git](https://git-scm.com/downloads), [Node.js 24 LTS](https://nodejs.org/en/download) (npm est inclus) et un éditeur, par exemple VS Code ou WebStorm. Sous Windows, ouvre **Git Bash** pour suivre les commandes de ce guide.
 
-1. **Accès au dépôt GitHub** : Demande à un responsable ou un ancien développeur de t'ajouter à l'organisation **`Big-Brother-SMB`** sur GitHub.
-2. **Un éditeur de code (IDE)** au choix :
-   - [Visual Studio Code](https://code.visualstudio.com) *(Gratuit, léger et recommandé)*
-   - [WebStorm](https://www.jetbrains.com/webstorm/download) *(Gratuit avec une adresse mail scolaire/étudiante)*
-3. **Node.js** (Version **20 LTS** recommandée, pour correspondre à la version `v20.3.1` du serveur) : [Télécharger Node.js](https://nodejs.org/en/download).
-4. **Git** : [Télécharger Git](https://git-scm.com/downloads).
+```bash
+git --version
+node --version
+npm --version
+```
 
-> 💡 **Vérification** : Ouvre un terminal et tape `node -v` puis `git -v`. Si des numéros de version s'affichent, les outils sont bien installés.
+## 2. Cloner le dépôt
 
----
+Ouvre un terminal dans un dossier de travail dédié, dans lequel tu peux créer des fichiers. Pour envoyer des branches sur le dépôt de l’équipe, demande un accès en écriture. Si tu contribues depuis ton propre fork, suis les [étapes pour cloner et configurer le fork](DEVELOPMENT.md#contribuer-depuis-un-fork).
 
-## 2. Configuration de Git et de la clé SSH
+```bash
+git clone https://github.com/Big-Brother-SMB/Web.git
+cd Web
+git config user.name "TonPseudo"
+git config user.email "ADRESSE_NOREPLY_GITHUB"
+npm ci
+```
 
-Pour communiquer avec GitHub de manière sécurisée sans retaper ton mot de passe à chaque envoi :
+Remplace `ADRESSE_NOREPLY_GITHUB` par l’adresse fournie dans **Settings → Emails** de ton compte GitHub. Les commandes `git config` ci-dessus s’appliquent à ce dépôt. Si tu as déjà configuré ton identité dans le fork, tu peux passer ces commandes. [Identité Git et adresse e-mail](https://docs.github.com/fr/account-and-profile/how-tos/email-preferences/setting-your-commit-email-address)
 
-1. Crée un dossier **`SMB`** sur ton ordinateur (par exemple dans `Documents/SMB`).
-2. Ouvre un terminal dans ce dossier et configure ton identité Git :
-   ```bash
-   git config --global user.name "[TonPseudoGithub]"
-   git config --global user.email "[ton.email@exemple.com]"
-   ```
-3. Génère ta paire de clés SSH :
-   ```bash
-   ssh-keygen -t rsa -b 4096 -C "[ton.email@exemple.com]"
-   ```
-   - Indique le chemin de ton dossier `SMB` suivi de `/Key` (ou appuie sur `Entrée` pour utiliser l'emplacement par défaut `~/.ssh/id_rsa`).
-   - Choisis une phrase secrète (mot de passe de clé) ou appuie sur `Entrée` pour laisser vide.
-4. **Enregistrer la clé sur GitHub** :
-   - Ouvre le fichier public `Key.pub` (ou `id_rsa.pub`) avec le Bloc-notes ou VS Code et copie tout son contenu.
-   - Sur GitHub, va dans **Settings ➔ SSH and GPG keys ➔ New SSH key**, colle la clé et valide.
+`npm ci` installe les versions du fichier `package-lock.json`. Exécute la commande à nouveau quand ce fichier change après une mise à jour. [Documentation npm ci](https://docs.npmjs.com/cli/ci.html/)
 
-> ⚠️ **Utilisateurs Windows (PowerShell)** :  
-> Si PowerShell bloque l'exécution de commandes `npm` ou de scripts avec une erreur de sécurité, ouvre PowerShell en **Administrateur** et exécute :
-> ```powershell
-> Set-ExecutionPolicy RemoteSigned
-> ```
-> *(Réponds `O` pour Oui. Si cela ne suffit pas, tu peux utiliser `Set-ExecutionPolicy Bypass`).*
+## 3. Créer une configuration locale
 
----
+Depuis le dossier `Web`, crée le fichier **`../code.json`** avec ton éditeur. Il se trouve à côté du dossier `Web`. Pour afficher les pages publiques en local, ce contenu suffit.
 
-## 3. Récupération du code (Clonage)
+```json
+{
+  "address": "http://localhost:3000/"
+}
+```
 
-1. Ouvre un terminal dans ton dossier **`SMB`**.
-2. Clone le dépôt GitHub :
-   ```bash
-   git clone https://github.com/Big-Brother-SMB/Web.git
-   ```
-   *(Ou via SSH : `git clone git@github.com:Big-Brother-SMB/Web.git`)*
-3. Ouvre le dossier **`Web`** créé dans **VS Code** ou **WebStorm**.
+```text
+mon-dossier-de-travail/
+├── code.json
+├── main.db          (créé au premier démarrage)
+└── Web/
+    ├── main.js
+    └── package.json
+```
 
----
+Pour tester la connexion Google, les notifications ou PyScan, demande aux mainteneurs une configuration de développement adaptée et les comptes de test autorisés. Utilise une base locale avec des données fictives. Deux clones placés dans le même dossier parent partageraient `code.json` et `main.db`. Donne-leur des dossiers parents distincts si tu veux isoler leurs données.
 
-## 4. Ajout du fichier de configuration (`code.json`)
+## 4. Démarrer et vérifier
 
-Le serveur a besoin du fichier `code.json` pour démarrer. Comme il contient des clés secrètes, il n'est pas présent sur GitHub.
+Depuis `Web`, lance le serveur.
 
-1. Récupère le fichier **`code.json`** depuis un **Développeur**.
-2. Place-le à la racine du projet **`Web/`** (au même niveau que `main.js` et `package.json`).
+```bash
+node main.js
+```
 
----
+Ouvre [http://localhost:3000/](http://localhost:3000/). Garde le terminal ouvert pendant que tu testes et utilise `Ctrl+C` pour arrêter le serveur. Relance la commande après une modification du code serveur.
 
-## 5. Installation des dépendances et démarrage
+Pour lancer les tests automatisés, utilise un nouveau terminal dans `Web`. La suite utilise ses propres données de test et peut tourner sans serveur local déjà démarré.
 
-1. Dans le terminal intégré de ton éditeur (ouvert dans le dossier `Web`), installe les modules Node.js :
-   ```bash
-   npm install
-   ```
-2. Lance le serveur local :
-   ```bash
-   node main.js
-   ```
-3. Ouvre ton navigateur web à l'adresse :  
-   👉 **`http://localhost:3000`**
+```bash
+npm test
+```
 
-🎉 **Ton environnement local est prêt !** Lis maintenant le [`DEVELOPMENT.md`](./docs/DEVELOPMENT.md) pour connaître les règles de contribution.
+Sous Windows, lance plutôt la commande suivante dans **Git Bash**. Elle contourne la syntaxe de variable d’environnement du script npm, que le shell Windows par défaut ne comprend pas.
+
+```bash
+NODE_ENV=test node --test "tests/*.test.js"
+```
+
+En cas d’erreur, consulte le [dépannage](TROUBLESHOOTING.md). Pour ta première contribution, poursuis avec le [guide Git et GitHub](DEVELOPMENT.md).

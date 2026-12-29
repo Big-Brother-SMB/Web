@@ -1,86 +1,31 @@
-# ⚙️ Guide d'Exploitation (Serveur de Production)
+# Exploitation et versions
 
-Ce document explique comment gérer le serveur Linux qui héberge le site **[https://foyerlycee.stemariebeaucamps.fr/](https://foyerlycee.stemariebeaucamps.fr/)**.
+[Sommaire](README.md) · [Dépannage](TROUBLESHOOTING.md)
 
-> ⚠️ **Attention (Accès `root`)** :  
-> Les manipulations ci-dessous agissent directement sur le serveur en production. Relis toujours chaque commande avant de valider.
+Le déploiement est réalisé par les mainteneurs habilités. Les accès et les paramètres propres à l’hébergement sont transmis par les canaux internes de l’équipe. Apache reçoit les requêtes HTTPS et les transmet à l’application Node.js. PM2 supervise le processus Node.js et ses journaux.
 
----
+## Préparer une version
 
-## 1. Fiche technique du serveur
+Le numéro affiché sur le site provient de `package.json`. Quand l’équipe prépare une version, elle choisit l’incrément selon les changements inclus.
 
-- **Nom d'hôte (Hostname)** : `SMB-foyer`
-- **Système d'exploitation** : Debian
-- **Nom de domaine** : `foyerlycee.stemariebeaucamps.fr`
-- **Adresse IP** : `[IP_SERVEUR]`
-- **Version de Node.js** : `v20.3.1`
-- **Version d'Apache2** : `Apache/2.4.67 (Debian)`
-- **VirtualHost Apache actif** : `/etc/apache2/sites-available/001-foyerlycee.stemariebeaucamps.fr.conf`
-- **Dossier du projet sur le serveur** : `/home/site/`
+| Incrément | Usage | Exemple |
+| --- | --- | --- |
+| `patch` | Correction compatible | `1.4.0` → `1.4.1` |
+| `minor` | Fonctionnalité compatible | `1.4.0` → `1.5.0` |
+| `major` | Changement incompatible | `1.4.0` → `2.0.0` |
 
----
+1. Sur une branche dédiée, lance par exemple `npm version patch --no-git-tag-version`. Ajoute `package.json` et `package-lock.json` au commit de version et ouvre une [pull request](DEVELOPMENT.md#4-ouvrir-la-pull-request). [Documentation npm version](https://docs.npmjs.com/cli/version/)
+2. Une fois la PR fusionnée, repère le commit de `main` qui sera déployé. Si l’équipe publie une release, associe le tag correspondant, par exemple `v1.4.1`, à ce commit. Dans **Releases → Draft a new release**, choisis le tag et résume les changements visibles par les utilisateurs. [Publier une release GitHub](https://docs.github.com/fr/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
 
-## 2. Connexion au serveur (SSH)
+## Mettre en ligne
 
-Pour ouvrir un terminal sur le serveur à distance :
-```bash
-ssh root@[IP_SERVEUR]
-```
-*(Demande l'IP et les identifiants à un responsable serveur).*
+1. Identifie la révision à déployer et celle actuellement en service. Vérifie les résultats des tests et, en cas de migration, valide-la d’abord sur une base d’essai.
+2. Avant le démarrage de la nouvelle version, sauvegarde la base SQLite et les fichiers persistants concernés. Utilise une sauvegarde cohérente de SQLite, par exemple l’API dédiée lorsqu’elle est en service. Conserve les sauvegardes dans le stockage privé prévu par l’équipe et vérifie leur restauration dans un environnement isolé. [Sauvegarde SQLite](https://www.sqlite.org/backup.html)
+3. Installe la révision validée et ses dépendances depuis le fichier verrouillé avec `npm ci`. Redémarre le processus applicatif via PM2 en suivant la procédure interne.
+4. Vérifie que le processus reste démarré, que les pages se chargent en HTTPS et que les échanges Socket.IO fonctionnent. Avec un compte autorisé, vérifie le parcours touché par la mise à jour et consulte les journaux si nécessaire.
 
-Une fois connecté (`root@SMB-foyer:~#`), rends-toi dans le dossier du projet :
-```bash
-cd /home/site/
-```
+## Revenir à une version précédente
 
----
+Identifie le dernier commit fonctionnel et vérifie sa compatibilité avec la base et les fichiers actuels. Si une migration ou de nouvelles écritures ont eu lieu, évalue avec l’équipe comment conserver ces données avant toute restauration. Rétablis la révision validée et les dépendances correspondantes. Après redémarrage, refais les vérifications de mise en ligne.
 
-## 3. Procédure de mise en ligne (Déploiement)
-
-Après avoir validé et fusionné des modifications sur la branche `main` de GitHub :
-
-```bash
-# 1. Aller dans le dossier du projet
-cd /home/site/
-
-# 2. Sauvegarder la base de données SQLite par sécurité
-cp main.db main.db.bak
-
-# 3. Récupérer les nouveautés depuis GitHub
-pm2 deploy production
-
-# 4. Rentrer le mot de passe plusieurs fois et c'est fini
-
-```
-
----
-
-## 4. Surveillance et gestion avec PM2
-
-**PM2** maintient le processus Node.js (`main.js`) actif en arrière-plan.
-
-| Objectif | Commande | Explication |
-| :--- | :--- | :--- |
-| **État de l'app** | `pm2 status` | Affiche la liste des processus et leur état (`online` ou `errored`) |
-| **Détails d'un processus** | `pm2 show main` | Affiche le chemin exact du script exécuté et les logs associés |
-| **Monitoring direct** | `pm2 monit` | Tableau de bord CPU / RAM / Logs en temps réel (`q` pour quitter) |
-| **Logs complets** | `pm2 logs` | Affiche les sorties console et erreurs (`Ctrl + C` pour quitter) |
-| **Logs d'erreurs** | `pm2 logs --err` | Affiche uniquement les erreurs Node.js |
-| **Recharger le code** | `pm2 reload all` | Redémarre proprement l'application après un `git pull` |
-| **Redémarrer à froid** | `pm2 restart all` | Coupe et relance immédiatement le processus |
-| **Démarrer manuellement** | `pm2 start main.js --name foyer` | À utiliser uniquement si l'application n'est plus dans `pm2 status` |
-
----
-
-## 5. Gestion d'Apache 2.4.67 (Reverse Proxy & HTTPS)
-
-Apache reçoit les requêtes externes sur `foyerlycee.stemariebeaucamps.fr` et les redirige vers Node.js.
-
-- **Fichier de configuration du site** :  
-  `/etc/apache2/sites-available/001-foyerlycee.stemariebeaucamps.fr.conf`
-- **Vérifier l'état d'Apache** : `systemctl status apache2`
-- **Tester la syntaxe avant redémarrage** : `apache2ctl configtest` *(Doit afficher `Syntax OK`)*
-- **Recharger la configuration Apache** : `systemctl reload apache2`
-- **Consulter les erreurs Apache** : `tail -f /var/log/apache2/error.log`
-- **Vérifier le certificat HTTPS (SSL)** : `certbot certificates`
-`
+En cas d’incident, transmets en privé aux mainteneurs l’heure, le symptôme, la version concernée et le résultat des premières vérifications. Si tu reprends un extrait de journal dans GitHub, retire les identifiants, les jetons et les données personnelles.
