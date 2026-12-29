@@ -20,6 +20,7 @@ const funcSocketAdmin = require('./server/functionsSocketAdmin.js')
 const UserSelect = require('./server/UserSelect.js')
 const init_DB = require('./server/initDB.js')
 const generatePage = require('./server/generatePage.js')
+const streamProfilePictureArchive = require('./server/profilePictureArchive.js')
 const handlePostImageUpload = require('./server/postImageUpload.js')
 const createGoogleLogin = require('./server/googleLogin.js')
 const menuAdapter = require('./server/midi/menuAdapter.js')
@@ -145,6 +146,8 @@ let db = new sqlite3.Database(path.join(__dirname,"..","main.db"), async err => 
       });*/
     } else if (req.url == '/fileupload/image') {
       await handlePostImageUpload(req, res);
+    } else if (requestPath === '/profile_picture/all') {
+      await streamProfilePictureArchive(res);
     } else {
       let [file,extName,err404] = await generatePage(req.url)
       
@@ -283,17 +286,21 @@ let db = new sqlite3.Database(path.join(__dirname,"..","main.db"), async err => 
   })
   io.on("connection", async (socket) => {
     try {
-      if (await cateringAccess.isCateringToken(db, socket.handshake.auth && socket.handshake.auth.token)) {
+      const token = socket.handshake.auth?.token
+      if (await cateringAccess.isCateringToken(db, token)) {
         socket.disconnect(true)
         return
       }
-      let user = await User.searchToken(socket.handshake.auth.token)
-      funcSocket.id_data(socket,user)
+      const authenticated = typeof token === 'string' && token.length > 0
+        ? await User.searchToken(token)
+        : null
+      const user = authenticated ?? new User(null)
       funcSocket.getBanderole(socket,user)
-      funcSocket.log(socket,user)
       funcSocket.getPost(socket,user)
   
       if(user.uuid!=null){
+        funcSocket.id_data(socket,user)
+        funcSocket.log(socket,user)
         funcSocket.score(socket,user)
         funcSocket.historiqueScore(socket,user)
         funcSocket.getDataThisCreneau(socket,user)
@@ -343,6 +350,10 @@ let db = new sqlite3.Database(path.join(__dirname,"..","main.db"), async err => 
         funcSocket.getScoreAmi(socket,user)
         funcSocket.setAchievement(socket,user)
         funcSocket.getMidiCalendar(socket,user)
+      }else{
+        // Public pages and expired sessions use these responses without reading user data.
+        socket.on('id_data', () => socket.emit('id_data', 'err'))
+        socket.on('log', () => socket.emit('log', null))
       }
     } catch (e) {console.error(e);console.error("error:main 3");}
   });

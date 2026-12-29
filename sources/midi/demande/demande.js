@@ -18,7 +18,7 @@ class Ami{
         this.pris = pris
         this.inMyFriendList = inMyFriendList
         this.DorI = DorI
-        this.score = -100
+        this.score = null
     }
 
     static searchAmiUUID(list,uuid){
@@ -63,7 +63,8 @@ class Ami{
 
         let button = document.createElement("button")
         button.classList.add("ami")
-        button.innerHTML = Ami.common.name(this.first_name,this.last_name) +" ("+ this.score + "pts)"
+        button.textContent = Ami.common.name(this.first_name,this.last_name)
+        if (this.score !== null) button.textContent += " (" + this.score + "pts)"
 
         if(this.DorI == 0){
             button.innerHTML += "<br>(a fait une demande)"
@@ -390,14 +391,13 @@ export async function init(common){
             })
         })
 
-        let scoreAmis = await common.socketAsync("getScoreAmi",listAmis.map(e=>{return e.uuid}))
-        scoreAmis.forEach(score=>{
-            listAmis.forEach(ami=>{
-                if(score.uuid == ami.uuid){
-                    ami.score=score.score
-                }
-            })
-        })
+        const friendIds = listAmisBrut.map(ami => ami.uuid)
+        const scores = new Map()
+        for (let offset = 0; offset < friendIds.length; offset += 50) {
+            const batch = await common.socketAsync("getScoreAmi", friendIds.slice(offset, offset + 50))
+            for (const { uuid, score } of batch) scores.set(uuid, score)
+        }
+        for (const ami of listAmis) ami.score = scores.get(ami.uuid) ?? null
 
         common.nameOrder(listAmis)
 

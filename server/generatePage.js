@@ -62,9 +62,6 @@ module.exports = async(req_url) => {
       await writeFileAsync(path.join(sources_url,"..","PyScan","save.txt"),py_token+"\n");
       await zipDirectory(path.join(sources_url,"..","PyScan"),path.join(sources_url,"..","PyScan.zip"))
       fichier = await readFileAsync(path.join(sources_url,"..","PyScan.zip"))
-    }else if(rawPath=="/profile_picture/all"){
-      await zipDirectory(path.join(sources_url,"..","sources","profile_picture"),path.join(sources_url,"..","profile_picture.zip"))
-      fichier = await readFileAsync(path.join(sources_url,"..","profile_picture.zip"))
     }else if(extName == ''){
       resolveSafePath(sourcesRoot, ...segments);
       let baseName = path.basename(pathName,extName);

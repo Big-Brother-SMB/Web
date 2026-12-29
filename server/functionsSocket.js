@@ -117,13 +117,25 @@ module.exports = class funcSocket{
 
     static getScoreAmi(socket,user){
         socket.on('getScoreAmi', async req => {
+            if (!Array.isArray(req) || req.length === 0 || req.length > 50 || user.uuid == null) {
+                socket.emit('getScoreAmi', [])
+                return
+            }
             try{
-                let score = []
-                for(let i=0;i<req.length;i++){
-                    score.push({uuid:req[i],score:await(await new User(req[i])).score})
+                const allowed = new Set((await user.amis).map(ami => ami.uuid))
+                allowed.add(user.uuid)
+                const scores = []
+                for (const uuid of new Set(req)) {
+                    if (allowed.has(uuid)) {
+                        const account = uuid === user.uuid ? user : new User(uuid)
+                        scores.push({ uuid, score: await account.score })
+                    }
                 }
-                socket.emit('getScoreAmi',score)
-            }catch(e){console.error("fs4");}
+                socket.emit('getScoreAmi', scores)
+            }catch(e){
+                console.error("fs4")
+                socket.emit('getScoreAmi', [])
+            }
         });
     }
 
