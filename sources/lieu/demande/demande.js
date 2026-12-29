@@ -161,16 +161,21 @@ export async function init(common){
 
     document.getElementById("envoyer").addEventListener('click',async ()=>{
         if(limite<=0){
+            const error = document.getElementById("inscriptionError")
+            error.textContent = ""
+            const errors = []
             const checkBoxs = document.querySelectorAll('input[name="procuration"]');
             for (const checkBox of checkBoxs) {
                 if(checkBox.checked){
                     if(checkBox.value=="moi"){
                         if(!my_demande_inscrit){
-                            await common.socketAsync('setMyLieu',{lieu:lieu,w:w,j:j,h:h})
+                            const result = await common.socketAsync('setMyLieu',{lieu:lieu,w:w,j:j,h:h})
+                            if (result?.ok === false) errors.push(result.error)
                         }
                     }else{
                         if(Ami.searchAmiUUID(listAmis,checkBox.value).inscrit != 1){
-                            await common.socketAsync('setAmiLieu',{uuidAmi:checkBox.value,lieu:lieu,w:w,j:j,h:h})
+                            const result = await common.socketAsync('setAmiLieu',{uuidAmi:checkBox.value,lieu:lieu,w:w,j:j,h:h})
+                            if (result?.ok === false) errors.push(result.error)
                         }
                     }
                 }else if(!checkBox.checked){
@@ -184,6 +189,10 @@ export async function init(common){
                         }
                     }
                 }
+            }
+            if (errors.length) {
+                error.textContent = [...new Set(errors)].join(" ")
+                return
             }
             common.loadpage("/lieu?lieu="+lieu)
         }

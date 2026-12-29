@@ -1,7 +1,9 @@
         <p id ="info" class="info">Indiquez que votre classe ou votre groupe est disponible</p>
 
-        <p>Nom de la classe ou du groupe : <br></br><input autocomplete="off" type="text" id="input"></p>
-        <p>Nombre de personnes : <input autocomplete="off" type="number" id="nb"></p>
+        <p>Nom de la classe ou du groupe : <br></br><input autocomplete="off" type="text" id="input" list="groupes" required></p>
+        <datalist id="groupes"></datalist>
+        <p>Nombre de personnes : <input autocomplete="off" type="number" id="nb" min="1" max="100" step="1" required></p>
+        <p id="demandeError" role="alert"></p>
 
         <p>Demandes en cours</p>
         <p id=retirerDemande > (clique sur <b>ta demande</b> pour la retirer)</p>

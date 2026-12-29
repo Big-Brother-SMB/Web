@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('node:path');
 const { pipeline } = require('node:stream/promises');
 const funcDB = require('./functionsDB.js');
-const { run } = require('./midi/dbHelpers.js');
+const { get, run } = require('./midi/dbHelpers.js');
 const { subscribe } = require('diagnostics_channel');
 
 const SUPER_ADMIN_UUID = 'admin-uuid-777';
@@ -759,46 +759,52 @@ module.exports = class User{
       setTimeout(reject,10000)
     })
   }
-  setMidiDemande(semaine,creneau,amis,DorI,scan,sandwich,meta={}){
-    let uuid = this.uuid
+  async setMidiDemande(semaine,creneau,amis,DorI,scan,sandwich,meta={}){
+    const key = [semaine, creneau, this.uuid]
     const nowIso = new Date().toISOString()
-    const safeAmis = Array.isArray(amis) ? amis : []
-    const menuOptionId = meta && meta.menuOptionId !== undefined ? meta.menuOptionId : undefined
-    const repasLabel = meta && meta.repas !== undefined ? meta.repas : undefined
-    const statutOverride = meta && meta.statut ? meta.statut : undefined
-    const targetStatut = statutOverride || (DorI ? 'SELECTIONNEE' : 'EN_ATTENTE')
-    return new Promise((resolve, reject) => {
-      db.get("SELECT * FROM midi_list where semaine=? and creneau=? and uuid=?",[semaine,creneau,uuid], (err, data) => {
-        if(err) return reject(err)
-        const finalSandwich = sandwich !== undefined && sandwich !== null ? sandwich : (data ? data.sandwich : null)
-        const finalOptionId = menuOptionId !== undefined ? menuOptionId : (data ? data.menu_option_id : null)
-        const finalRepas = repasLabel !== undefined ? repasLabel : (data ? data.repas : null)
-        const onDone = (err2) => {
-          if(err2) return reject(err2)
-          db.serialize(()=>{
-            db.run("delete from midi_amis WHERE semaine=? and creneau=? and uuid=?",[semaine,creneau,uuid])
-            safeAmis.forEach(e=>{
-              db.run("INSERT INTO midi_amis(semaine,creneau,uuid,amis) VALUES (?,?,?,?)",[semaine,creneau,uuid,e])
-            })
-            resolve(true)
-          })
-        }
-        if(data==undefined){
-          db.run(
-            "INSERT INTO midi_list(semaine,creneau,uuid,scan,DorI,sandwich,date,statut,menu_option_id,repas,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-            [semaine,creneau,uuid,scan,DorI,finalSandwich,nowIso,targetStatut,finalOptionId,finalRepas,nowIso],
-            onDone
-          )
-        } else {
-          db.run(
-            "UPDATE midi_list SET scan=?,DorI=?,sandwich=?,statut=?,menu_option_id=?,repas=?,updated_at=? where semaine=? and creneau=? and uuid=?",
-            [scan,DorI,finalSandwich,targetStatut,finalOptionId,finalRepas,nowIso,semaine,creneau,uuid],
-            onDone
-          )
-        }
-      })
-    })
+    const existing = await get(db, 'SELECT * FROM midi_list WHERE semaine=? AND creneau=? AND uuid=?', key)
+    const finalSandwich = sandwich ?? existing?.sandwich ?? null
+    const optionId = meta?.menuOptionId !== undefined ? meta.menuOptionId : existing?.menu_option_id ?? null
+    const repas = meta?.repas !== undefined ? meta.repas : existing?.repas ?? null
+    const statut = meta?.statut || (DorI ? 'SELECTIONNEE' : 'EN_ATTENTE')
+
+    if (existing) {
+      const editable = meta?.requireEditable
+        ? " AND COALESCE(DorI, 0) <> 1 AND COALESCE(statut, '') NOT IN ('SELECTIONNEE', 'NON_SELECTIONNEE')"
+        : ''
+      const result = await run(db,
+        'UPDATE midi_list SET scan=?,DorI=?,sandwich=?,statut=?,menu_option_id=?,repas=?,updated_at=? WHERE semaine=? AND creneau=? AND uuid=?' + editable,
+        [scan, DorI, finalSandwich, statut, optionId, repas, nowIso, ...key])
+      if (meta?.requireEditable && result.changes === 0) return false
+    } else {
+      await run(db,
+        'INSERT INTO midi_list(semaine,creneau,uuid,scan,DorI,sandwich,date,statut,menu_option_id,repas,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+        [...key, scan, DorI, finalSandwich, nowIso, statut, optionId, repas, nowIso])
+    }
+
+    await run(db, 'DELETE FROM midi_amis WHERE semaine=? AND creneau=? AND uuid=?', key)
+    for (const companion of Array.isArray(amis) ? amis : []) {
+      await run(db, 'INSERT INTO midi_amis(semaine,creneau,uuid,amis) VALUES (?,?,?,?)', [...key, companion])
+    }
+    return true
   }
+
+  async removeMidiCompanion(semaine, creneau, companion) {
+    const key = [semaine, creneau, this.uuid]
+    const result = await run(db, `
+      DELETE FROM midi_amis WHERE semaine=? AND creneau=? AND uuid=? AND amis=?
+      AND EXISTS (
+        SELECT 1 FROM midi_list WHERE semaine=? AND creneau=? AND uuid=?
+          AND COALESCE(DorI, 0) = 0 AND COALESCE(statut, '') IN ('', 'EN_ATTENTE')
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM midi_list WHERE semaine=? AND creneau=? AND uuid=?
+          AND (DorI = 1 OR statut IN ('SELECTIONNEE', 'NON_SELECTIONNEE'))
+      )
+    `, [...key, companion, ...key, ...key])
+    return result.changes > 0
+  }
+
   delMidiDemande(semaine,creneau, { soft = false } = {}){
     let uuid = this.uuid
     const nowIso = new Date().toISOString()
@@ -845,15 +851,16 @@ module.exports = class User{
       setTimeout(reject,10000)
     })
   }
-  setPermDemande(semaine,day,creneau,group,nb){
-    let uuid = this.uuid
-    db.get("SELECT * FROM perm_list where semaine=? and day=? and creneau=? and uuid=? and DorI=false",[semaine,day,creneau,uuid], (err, data) => {
-      if(data==undefined){
-        db.run("INSERT INTO perm_list(semaine,day,creneau,uuid,group2,nb,DorI) VALUES (?,?,?,?,?,?,false)",[semaine,day,creneau,uuid,group,nb])
-      } else{
-        db.run("UPDATE perm_list SET group2=?,nb=? where semaine=? and day=? and creneau=? and uuid=? and DorI=false",[group,nb,semaine,day,creneau,uuid])
-      }
-    })
+  async setPermDemande(semaine,day,creneau,group,nb){
+    const key = [semaine, day, creneau, this.uuid]
+    const existing = await get(db, 'SELECT 1 FROM perm_list WHERE semaine=? AND day=? AND creneau=? AND uuid=? AND DorI=false', key)
+    if (existing) {
+      await run(db, 'UPDATE perm_list SET group2=?,nb=? WHERE semaine=? AND day=? AND creneau=? AND uuid=? AND DorI=false',
+        [group, nb, ...key])
+    } else {
+      await run(db, 'INSERT INTO perm_list(semaine,day,creneau,uuid,group2,nb,DorI) VALUES (?,?,?,?,?,?,false)',
+        [...key, group, nb])
+    }
   }
   delPermDemande(semaine,day,creneau){
     let uuid = this.uuid
@@ -1068,6 +1075,7 @@ module.exports = class User{
     let uuid=this.uuid
     return new Promise(function(resolve, reject) {
       db.all("SELECT * FROM ban WHERE uuid=?",[uuid], (err, data) => {
+          if (err) return reject(err)
           if(data!=undefined){
             for(const ban of data){
               if(new Date(ban.fin).getTime()>Date.now() && new Date(ban.debut).getTime()<Date.now()){
@@ -1161,15 +1169,16 @@ module.exports = class User{
     })
   }
 
-  setLieu(lieu,semaine,day,creneau,scan){
-    let uuid=this.uuid
-    db.get("SELECT * FROM 'lieu_list' where uuid=? and semaine=? and day=? and creneau=?",[uuid,semaine,day,creneau], (err, data) => {
-      if(data==undefined){
-        db.run("INSERT INTO lieu_list(uuid,lieu,semaine,day,creneau,scan) VALUES (?,?,?,?,?,?)",[uuid,lieu,semaine,day,creneau,scan])
-      } else{
-        db.run("UPDATE lieu_list SET lieu=?, scan=? where uuid=? and semaine=? and day=? and creneau=?",[lieu,scan,uuid,semaine,day,creneau])
-      }
-    })
+  async setLieu(lieu,semaine,day,creneau,scan){
+    const key = [this.uuid, semaine, day, creneau]
+    const existing = await get(db, 'SELECT 1 FROM lieu_list WHERE uuid=? AND semaine=? AND day=? AND creneau=?', key)
+    if (existing) {
+      await run(db, 'UPDATE lieu_list SET lieu=?, scan=? WHERE uuid=? AND semaine=? AND day=? AND creneau=?',
+        [lieu, scan, ...key])
+    } else {
+      await run(db, 'INSERT INTO lieu_list(uuid,semaine,day,creneau,lieu,scan) VALUES (?,?,?,?,?,?)',
+        [...key, lieu, scan])
+    }
   }
 
   delLieu(semaine,day,creneau){

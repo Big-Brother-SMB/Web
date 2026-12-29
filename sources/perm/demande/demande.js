@@ -50,13 +50,25 @@ export async function init(common){
     })
     
     
+    const groups = document.getElementById("groupes")
+    for (const group of new Set([common.classe, ...(common.groups || [])].filter(Boolean))) {
+        const option = document.createElement('option')
+        option.value = group
+        groups.append(option)
+    }
+
     document.getElementById("oui").addEventListener("click", async function() {
-        let nameOfGroup = document.getElementById("input").value
-        let nb = document.getElementById("nb").value
-        if(nameOfGroup.lenght != 0 && nb != ""){
-            await common.socketAsync("setMyDemandePerm",{w:w,j:j,h:h,group:nameOfGroup,nb:nb})
-            common.loadpage("/perm")
+        const group = document.getElementById("input")
+        const nb = document.getElementById("nb")
+        const error = document.getElementById("demandeError")
+        error.textContent = ""
+        if (!group.reportValidity() || !nb.reportValidity()) return
+        const result = await common.socketAsync("setMyDemandePerm", { w, j, h, group: group.value, nb: nb.valueAsNumber })
+        if (result?.ok === false) {
+            error.textContent = result.error
+            return
         }
+        common.loadpage("/perm")
     })
     document.getElementById("non").addEventListener("click", async function() {
       common.loadpage("/perm")

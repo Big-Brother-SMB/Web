@@ -254,11 +254,12 @@ export async function init(common){
                 return
             }
 
-            let str = ""
-            listAmis.forEach(child=>{
-                if(child.pris==1) str += child.uuid + "/"
-            })
-            common.writeCookie("derniere demande",str)
+            const listAmisPris = listAmis.filter(ami => ami.pris == 1).map(ami => ami.uuid)
+            if (listAmisPris.length > 10) {
+                showError("Choisis au maximum 10 accompagnants.")
+                return
+            }
+            common.writeCookie("derniere demande", listAmisPris.map(uuid => uuid + "/").join(""))
 
             common.popUp_Active('Procuration:','attente',async (bnt)=>{
                 bnt.innerHTML='Confirmer'
@@ -268,9 +269,11 @@ export async function init(common){
                 textIntro.innerHTML="Déposer une demande pour:"
                 document.getElementById('popup-body').appendChild(textIntro)
                 document.getElementById('popup-body').appendChild(from)
+                const proxyMenus = new Map()
                 let passProcuration=true
                 listAmis.forEach(ami=>{
-                    if(ami.procuration==1 && ami.DorI!=1 && ami.pris==1){
+                    const existing = listDemandes.find(demande => demande.uuid === ami.uuid)
+                    if(ami.procuration==1 && ami.DorI!=1 && ami.pris==1 && existing?.statut !== 'NON_SELECTIONNEE'){
                         passProcuration=false
                         let box = document.createElement('input')
                         box.setAttribute("type","checkbox")
@@ -280,20 +283,30 @@ export async function init(common){
                         from.appendChild(box)
                         let label = document.createElement('label')
                         label.setAttribute("for","procuration")
-                        label.innerHTML = common.name(ami.first_name,ami.last_name)
+                        const name = common.name(ami.first_name,ami.last_name)
+                        label.textContent = name
                         from.appendChild(label)
-                        from.innerHTML+='<br>'
+                        const menu = document.createElement('select')
+                        menu.setAttribute('aria-label', 'Repas pour ' + name)
+                        for (const option of menuOptions) menu.add(new Option(option.nom, option.id))
+                        menu.value = menuOptions.some(option => option.id === existing?.menu_option_id)
+                            ? existing.menu_option_id
+                            : menuOptionId
+                        menu.disabled = !box.checked
+                        box.addEventListener('change', () => { menu.disabled = !box.checked })
+                        proxyMenus.set(ami.uuid, menu)
+                        from.append(menu, document.createElement('br'))
                     }
                 })
-                let listAmisPris=[]
-                listAmis.forEach(ami=>{
-                    if(ami.pris==1) listAmisPris.push(ami.uuid)
-                })
-                const finishSave = async () => {
+                const finishSave = async (proxyErrors = []) => {
                     const res = await common.socketAsync('setMyDemande',{w:w,j:j,h:h,amis:listAmisPris,menuOptionId:menuOptionId})
                     common.popUp_Stop()
                     if (res && res.ok === false) {
                         showError(res.error || "Impossible d'enregistrer la réservation.")
+                        return
+                    }
+                    if (proxyErrors.length) {
+                        showError("Ta réservation est enregistrée. " + proxyErrors.join(" "))
                         return
                     }
                     common.loadpage("/midi")
@@ -303,15 +316,17 @@ export async function init(common){
                 }else{
                     bnt.addEventListener('click',async ()=>{
                         const checkBoxs = document.querySelectorAll('input[name="procuration"]');
+                        const proxyErrors = []
                         for (const checkBox of checkBoxs) {
                             if (checkBox.checked) {
-                                let listAmisDeLAmi = listAmisPris.concat([])
-                                listAmisDeLAmi.splice(listAmisDeLAmi.indexOf(checkBox.value),1);
-                                listAmisDeLAmi.push(common.uuid)
-                                await common.socketAsync('setAmiDemande',{uuidAmi:checkBox.value,w:w,j:j,h:h,amis:listAmisDeLAmi})
+                                const amis = [...new Set([...listAmisPris.filter(uuid => uuid !== checkBox.value), common.uuid])]
+                                const res = await common.socketAsync('setAmiDemande', {
+                                    uuidAmi: checkBox.value, w, j, h, amis, menuOptionId: proxyMenus.get(checkBox.value).value,
+                                })
+                                if (res?.ok === false) proxyErrors.push(res.error)
                             }
                         }
-                        await finishSave()
+                        await finishSave(proxyErrors)
                     }, { once: true })
                 }
             })

@@ -140,7 +140,7 @@ test('Un menu publié ouvre les créneaux sans réglage manuel le lundi précéd
     funcSocket.setMyDemande(socket, user);
 
     const opening = new Date(2026, 11, 28);
-    const reservation = { w, j: 0, h: 0, menuOptionId: option.id };
+    const reservation = { w, j: 0, h: 0, amis: [], menuOptionId: option.id };
     t.mock.timers.enable({ apis: ['Date'], now: opening.getTime() - 1 });
     const beforeOpening = await request('allHoraireMidi', { w });
     assert.equal(beforeOpening.calendar_days[0].availability[0].open, false);

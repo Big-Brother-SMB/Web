@@ -1,9 +1,10 @@
 const funcDB = require('./functionsDB.js')
 const User = require('./User.js')
+const { validate: validateUuid } = require('uuid')
 const funcDate = require('./functionsDate.js')
 const calendar = require('./midi/calendar.js')
 const menuAdapter = require('./midi/menuAdapter.js')
-const { get } = require('./midi/dbHelpers.js')
+const { get, withTransaction } = require('./midi/dbHelpers.js')
 
 let db = null
 
@@ -49,19 +50,110 @@ async function checkMidiReservationWindow(week, j, h, now = new Date()) {
     if (!check.allowed) {
         return { allowed: false, dateStr, error: check.window.reason || 'Hors fenêtre de réservation.', window: check.window }
     }
+    let closure
     if (db) {
         const creneau = numJ * 2 + numH
-        const closure = await get(db, "SELECT statut FROM midi_clotures WHERE date=? AND creneau=?", [dateStr, creneau])
+        closure = await get(db, "SELECT statut FROM midi_clotures WHERE date=? AND creneau=?", [dateStr, creneau])
         if (closure && closure.statut === 'CLOTURE') {
             return { allowed: false, dateStr, error: 'Ce créneau est définitivement clôturé.', window: check.window }
         }
     }
-    return { allowed: true, dateStr, window: check.window }
+    return { allowed: true, dateStr, window: check.window, closure }
 }
 
 const listHoraires = [[7,50],[8,49],[10,1],[11,0],[12,20],[13,14],[14,13],[15,25],[16,24],[17,18]]
+const maxMidiCompanions = 10
+const maxPermParticipants = 100
 const listGroups = ["Club info","Matches Heads","La pieuvre","BDL","Lycéens humanitaires"]
 const srcs = {"Club info":"Club_Info","Matches Heads":"Matches_Heads","La pieuvre":"La_pieuvre","BDL":"BDL","Lycéens humanitaires":"humanitaire"}
+
+function reservationError(error) {
+    return { ok: false, error }
+}
+
+async function getProxyUser(user, uuid) {
+    const friends = await user.amis
+    return friends.some(friend => friend.uuid === uuid && friend.HeGiveMeProc == 1) ? new User(uuid) : null
+}
+
+async function notifyMidiProxy(target, user, title, action) {
+    try {
+        await target.sendNotif(title,
+            "Votre demande a été " + action + " par " + await user.first_name + " " + await user.last_name,
+            '/assets/nav_bar/midi.png',
+            'midi')
+    } catch (error) {
+        console.error('Notification de réservation :', error)
+    }
+}
+
+async function saveMidiReservation(target, req) {
+    const { w, j, h, amis, menuOptionId } = req ?? {}
+    if (!Number.isSafeInteger(w) || !Number.isInteger(j) || !Number.isInteger(h)) {
+        return reservationError('Créneau invalide.')
+    }
+    if (!Array.isArray(amis) || amis.length > maxMidiCompanions ||
+        !amis.every(validateUuid) || new Set(amis.map(uuid => uuid.toLowerCase())).size !== amis.length) {
+        return reservationError('La demande doit contenir au maximum 10 accompagnants distincts.')
+    }
+    return withTransaction(db, async () => {
+        if (await target.ban !== null) return reservationError('La réservation est suspendue pour ce compte.')
+        const windowCheck = await checkMidiReservationWindow(w, j, h)
+        if (!windowCheck.allowed) return reservationError(windowCheck.error)
+
+        const creneau = j * 2 + h
+        const [demande, info, dayOptions] = await Promise.all([
+            target.getMidiDemande(w, creneau),
+            funcDB.getMidiInfo(w, creneau),
+            menuAdapter.getAdapter().getOptionsForDate(windowCheck.dateStr, { activeOnly: true }),
+        ])
+        const availability = getMidiSlotAvailability(info, windowCheck.window, dayOptions.length > 0, windowCheck.closure)
+        if (!availability.open) return reservationError(availability.reason)
+        if (demande.DorI == true || demande.statut === 'SELECTIONNEE' || demande.statut === 'NON_SELECTIONNEE') {
+            return reservationError('La réservation est déjà figée pour ce créneau.')
+        }
+        const option = dayOptions.find(option => option.id === menuOptionId)
+        if (!option) return reservationError('Veuillez sélectionner un plat ou un sandwich disponible dans le menu du jour.')
+
+        const saved = await target.setMidiDemande(w, creneau, amis, false, false, option.categorie === 'SANDWICH' ? 1 : 0, {
+            menuOptionId: option.id,
+            repas: option.nom,
+            statut: 'EN_ATTENTE',
+            requireEditable: true,
+        })
+        return saved ? 'ok' : reservationError('La réservation est déjà figée pour ce créneau.')
+    })
+}
+
+async function saveLieuReservation(target, req) {
+    const { lieu, w, j, h } = req ?? {}
+    if (typeof lieu !== 'string' || !lieu || !Number.isSafeInteger(w) ||
+        !Number.isInteger(j) || j < 0 || j > 4 || !Number.isInteger(h) || h < 0 || h >= listHoraires.length - 1) {
+        return reservationError('Créneau invalide.')
+    }
+    if (await target.ban !== null) return reservationError('La réservation est suspendue pour ce compte.')
+    const info = await funcDB.getLieuInfo(lieu, w, j, h)
+    if (info?.ouvert != 1) return reservationError('Ce lieu est fermé pour ce créneau.')
+    if (lieu === 'DOC' && String((await target.classe) || '')[0] !== 'T') {
+        return reservationError('Ce lieu est réservé aux élèves de terminale.')
+    }
+
+    const now = Date.now()
+    const [endHour, endMinute] = listHoraires[h + 1]
+    if (!(funcDate.generedDate(w, j + 1, 7, 30).getTime() < now &&
+          funcDate.generedDate(w, j + 1, endHour, endMinute).getTime() > now)) {
+        return reservationError('Ce créneau est hors de la période d’inscription.')
+    }
+    const [inscriptions, current] = await Promise.all([
+        funcDB.getLieuList(lieu, w, j, h),
+        target.getLieu(w, j, h),
+    ])
+    if (current?.scan == 1) return reservationError('Cette inscription est déjà pointée.')
+    if (current?.lieu === lieu) return 'ok'
+    if (!(info.places > inscriptions.length)) return reservationError('Ce lieu est complet.')
+    await target.setLieu(lieu, w, j, h, 0)
+    return 'ok'
+}
 
 function isPostId(id) {
     return (typeof id === 'string' && id.trim() !== '') || Number.isSafeInteger(id)
@@ -217,41 +309,10 @@ module.exports = class funcSocket{
     static setMyDemande(socket,user){
         socket.on('setMyDemande', async req => {
             try{
-                const creneau = req.j*2+req.h
-                const windowCheck = await checkMidiReservationWindow(req.w, req.j, req.h)
-                if(!windowCheck.allowed){
-                    socket.emit('setMyDemande', { ok: false, error: windowCheck.error })
-                    return
-                }
-                let demande = await user.getMidiDemande(req.w, creneau)
-                let info = await funcDB.getMidiInfo(req.w, creneau)
-                if(demande.DorI == true || demande.statut === 'SELECTIONNEE' || demande.statut === 'NON_SELECTIONNEE'){
-                    socket.emit('setMyDemande', { ok: false, error: 'Votre réservation est déjà figée pour ce créneau.' })
-                    return
-                }
-                // L'élève choisit un plat ou un sandwich du menu du jour.
-                const dayOptions = await menuAdapter.getAdapter().getOptionsForDate(windowCheck.dateStr, { activeOnly: true })
-                const availability = getMidiSlotAvailability(info, windowCheck.window, dayOptions.length > 0)
-                if(!availability.open){
-                    socket.emit('setMyDemande', { ok: false, error: availability.reason })
-                    return
-                }
-                const chosenOpt = req.menuOptionId ? dayOptions.find(o => o.id === String(req.menuOptionId)) : null
-                if(!chosenOpt){
-                    socket.emit('setMyDemande', { ok: false, error: 'Veuillez sélectionner un plat ou un sandwich disponible dans le menu du jour.' })
-                    return
-                }
-
-                const legacySandwichVal = chosenOpt.categorie === 'SANDWICH' ? 1 : 0
-                await user.setMidiDemande(req.w, creneau, req.amis || [], false, false, legacySandwichVal, {
-                    menuOptionId: chosenOpt.id,
-                    repas: chosenOpt.nom,
-                    statut: 'EN_ATTENTE',
-                })
-                socket.emit('setMyDemande', "ok")
+                socket.emit('setMyDemande', await saveMidiReservation(user, req))
             }catch(e){
                 console.error("fs15", e)
-                socket.emit('setMyDemande', { ok: false, error: 'Erreur lors de l’enregistrement de la réservation.' })
+                socket.emit('setMyDemande', reservationError('Erreur lors de l’enregistrement de la réservation.'))
             }
         });
     }
@@ -282,39 +343,20 @@ module.exports = class funcSocket{
     static setAmiDemande(socket,user){
         socket.on('setAmiDemande', async req => {
             try{
-                const windowCheck = await checkMidiReservationWindow(req.w, req.j, req.h)
-                if(!windowCheck.allowed){
-                    socket.emit('setAmiDemande', { ok: false, error: windowCheck.error })
+                const ami = await getProxyUser(user, req?.uuidAmi)
+                if (!ami) {
+                    socket.emit('setAmiDemande', reservationError('Procuration requise.'))
                     return
                 }
-                let listAmisBrut = await user.amis
-                let hasPermission=false
-                listAmisBrut.forEach(child=>{
-                    if(req.uuidAmi==child.uuid && child.HeGiveMeProc==1){
-                        hasPermission=true
-                    }
-                })
-                let ami = await new User(req.uuidAmi)
-                const amiDemande = await ami.getMidiDemande(req.w,req.j*2+req.h)
-                if(hasPermission && amiDemande.DorI!=true && amiDemande.statut!=='SELECTIONNEE'){
-                    const meta = {}
-                    if(req.menuOptionId){
-                        const dayOptions = await menuAdapter.getAdapter().getOptionsForDate(windowCheck.dateStr, { activeOnly: true })
-                        const chosenOpt = dayOptions.find(o => o.id === String(req.menuOptionId))
-                        if(chosenOpt){
-                            meta.menuOptionId = chosenOpt.id
-                            meta.repas = chosenOpt.nom
-                            meta.statut = 'EN_ATTENTE'
-                        }
-                    }
-                    ami.sendNotif("Dépôt d'une demande",
-                        "Votre demande a été déposé par " + await user.first_name + " " + await user.last_name,
-                        '/assets/nav_bar/midi.png',
-                        'midi')
-                    await ami.setMidiDemande(req.w,req.j*2+req.h,req.amis,false,false,null,meta)
-                    socket.emit('setAmiDemande',"ok")
+                const result = await saveMidiReservation(ami, req)
+                socket.emit('setAmiDemande', result)
+                if (result === 'ok') {
+                    await notifyMidiProxy(ami, user, "Dépôt d'une demande", 'déposée')
                 }
-            }catch(e){console.error("fs17", e);}
+            }catch(e){
+                console.error("fs17", e)
+                socket.emit('setAmiDemande', reservationError('Erreur lors de l’enregistrement de la réservation.'))
+            }
         });
     }
 
@@ -350,33 +392,31 @@ module.exports = class funcSocket{
     static removeMeFromMyFriendRequest(socket,user){
         socket.on('removeMeFromMyFriendRequest', async req => {
             try{
-                const windowCheck = await checkMidiReservationWindow(req.w, req.j, req.h)
-                if(!windowCheck.allowed){
-                    socket.emit('removeMeFromMyFriendRequest', { ok: false, error: windowCheck.error })
+                const { w, j, h, uuidAmi } = req ?? {}
+                if (!Number.isSafeInteger(w) || !Number.isInteger(j) || !Number.isInteger(h)) {
+                    socket.emit('removeMeFromMyFriendRequest', reservationError('Créneau invalide.'))
                     return
                 }
-                let listAmisBrut = await user.amis
-                let hasPermission=false
-                listAmisBrut.forEach(child=>{
-                    if(req.uuidAmi==child.uuid && child.HeGiveMeProc==1){
-                        hasPermission=true
-                    }
-                })
-                let ami = await new User(req.uuidAmi)
-                const demande_ami = await ami.getMidiDemande(req.w,req.j*2+req.h)
-                if(hasPermission && demande_ami.DorI!=true && demande_ami.statut!=='SELECTIONNEE'){
-                    ami.sendNotif("Dépôt d'une demande",
-                        "Votre demande a été modifié par " + await user.first_name + " " + await user.last_name,
-                        '/assets/nav_bar/midi.png',
-                        'midi')
-                    if(demande_ami.amis!=undefined){
-                        let index = demande_ami.amis.indexOf(user.uuid)
-                        if(index!=-1) demande_ami.amis.splice(index, 1)
-                        await ami.setMidiDemande(req.w,req.j*2+req.h,demande_ami.amis,false,false,null,{ statut: 'EN_ATTENTE' })
-                    }
-                    socket.emit('removeMeFromMyFriendRequest',"ok")
+                const ami = await getProxyUser(user, uuidAmi)
+                if (!ami) {
+                    socket.emit('removeMeFromMyFriendRequest', reservationError('Procuration requise.'))
+                    return
                 }
-            }catch(e){console.error("fs52", e);}
+                const result = await withTransaction(db, async () => {
+                    const windowCheck = await checkMidiReservationWindow(w, j, h)
+                    if (!windowCheck.allowed) return reservationError(windowCheck.error)
+
+                    const changed = await ami.removeMidiCompanion(w, j * 2 + h, user.uuid)
+                    return changed ? 'ok' : reservationError('Aucune demande modifiable pour ce créneau.')
+                })
+                socket.emit('removeMeFromMyFriendRequest', result)
+                if (result === 'ok') {
+                    await notifyMidiProxy(ami, user, "Modification d'une demande", 'modifiée')
+                }
+            }catch(e){
+                console.error("fs52", e)
+                socket.emit('removeMeFromMyFriendRequest', reservationError('Erreur lors de la modification de la réservation.'))
+            }
         });
     }
 
@@ -415,13 +455,39 @@ module.exports = class funcSocket{
     static setMyDemandePerm(socket,user){
         socket.on("setMyDemandePerm", async req => {
             try{
-                let demande = await user.getPermDemande(req.w,req.j,req.h)
-                let ouvert = await funcDB.getPermOuvert(req.w,req.j,req.h)
-                if(demande.DorI!=true && ouvert==1){
-                    await user.setPermDemande(req.w,req.j,req.h,req.group,req.nb)
-                    socket.emit('setMyDemandePerm',"ok")
+                const { w, j, h, group, nb } = req ?? {}
+                const count = typeof nb === 'string' && /^\d+$/.test(nb.trim()) ? Number(nb) : nb
+                const requestedGroup = typeof group === 'string' ? group.trim() : ''
+                if (!Number.isSafeInteger(w) || !Number.isInteger(j) || j < 0 || j >= 5 ||
+                    !Number.isInteger(h) || h < 0 || h >= 8) {
+                    socket.emit('setMyDemandePerm', reservationError('Créneau invalide.'))
+                    return
                 }
-            }catch(e){console.error("fs23");}
+                if (!Number.isInteger(count) || count < 1 || count > maxPermParticipants) {
+                    socket.emit('setMyDemandePerm', reservationError('Indiquez un nombre de personnes de 1 à 100.'))
+                    return
+                }
+                const [classe, groups] = await Promise.all([user.classe, user.groups])
+                const allowedGroup = [classe, ...groups].find(name =>
+                    typeof name === 'string' && name.trim().toLowerCase() === requestedGroup.toLowerCase())
+                if (!requestedGroup || !allowedGroup || /[<>\x00-\x1f\x7f]/.test(allowedGroup)) {
+                    socket.emit('setMyDemandePerm', reservationError('Choisissez votre classe ou l’un de vos groupes.'))
+                    return
+                }
+                const [demande, ouvert] = await Promise.all([
+                    user.getPermDemande(w, j, h),
+                    funcDB.getPermOuvert(w, j, h),
+                ])
+                if (demande.DorI == true || ouvert != 1) {
+                    socket.emit('setMyDemandePerm', reservationError('Cette permanence est fermée aux demandes.'))
+                    return
+                }
+                await user.setPermDemande(w, j, h, allowedGroup, count)
+                socket.emit('setMyDemandePerm', 'ok')
+            }catch(e){
+                console.error("fs23", e)
+                socket.emit('setMyDemandePerm', reservationError('Erreur lors de la demande de permanence.'))
+            }
         });
     }
 
@@ -657,16 +723,11 @@ module.exports = class funcSocket{
     static setMyLieu(socket,user){
         socket.on("setMyLieu", async req => {
             try{
-                let info = await funcDB.getLieuInfo(req.lieu,req.w,req.j,req.h)
-                let verifyPlaces = (info.places - (await funcDB.getLieuList(req.lieu,req.w,req.j,req.h)).length > 0)
-                verifyPlaces = verifyPlaces && (req.lieu!="DOC" || (await user.classe)[0]=="T")
-                let myLieu = await user.getLieu(req.w,req.j,req.h)
-                if((myLieu==null || myLieu.scan!=1) && verifyPlaces && funcDate.generedDate(req.w,req.j+1,7,30).getTime() < Date.now()
-                && funcDate.generedDate(req.w,req.j+1,listHoraires[req.h+1][0],listHoraires[req.h+1][1]).getTime() > Date.now()){
-                    await user.setLieu(req.lieu,req.w,req.j,req.h,0)
-                }
-                socket.emit("setMyLieu","ok")
-            }catch(e){console.error("fs39");}
+                socket.emit('setMyLieu', await saveLieuReservation(user, req))
+            }catch(e){
+                console.error("fs39", e)
+                socket.emit('setMyLieu', reservationError('Erreur lors de l’inscription.'))
+            }
         });
     }
 
@@ -686,24 +747,13 @@ module.exports = class funcSocket{
     static setAmiLieu(socket,user){
         socket.on("setAmiLieu", async req => {
             try{
-                let listAmisBrut = await user.amis
-                let hasPermission=false
-                listAmisBrut.forEach(child=>{
-                    if(req.uuidAmi==child.uuid && child.HeGiveMeProc==1){
-                        hasPermission=true
-                    }
-                })
-                let info = await funcDB.getLieuInfo(req.lieu,req.w,req.j,req.h)
-                let ami = await new User(req.uuidAmi)
-                let amiLieu = await ami.getLieu(req.w,req.j,req.h)
-                let verifyPlaces = (info.places - (await funcDB.getLieuList(req.lieu,req.w,req.j,req.h)).length > 0)
-                verifyPlaces = verifyPlaces && (req.lieu!="DOC" || (await ami.classe)[0]=="T")
-                if(hasPermission && (amiLieu==null || amiLieu.scan!=1) && verifyPlaces && funcDate.generedDate(req.w,req.j+1,7,30).getTime() < Date.now()
-                && funcDate.generedDate(req.w,req.j+1,listHoraires[req.h+1][0],listHoraires[req.h+1][1]).getTime() > Date.now()){
-                    await ami.setLieu(req.lieu,req.w,req.j,req.h,0)
-                }
-                socket.emit('setAmiLieu',"ok")
-            }catch(e){console.error("fs41");}
+                const ami = await getProxyUser(user, req?.uuidAmi)
+                const result = ami ? await saveLieuReservation(ami, req) : reservationError('Procuration requise.')
+                socket.emit('setAmiLieu', result)
+            }catch(e){
+                console.error("fs41", e)
+                socket.emit('setAmiLieu', reservationError('Erreur lors de l’inscription.'))
+            }
         });
     }
 
