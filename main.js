@@ -16,7 +16,6 @@ const { table } = require('console');
 const { promisify } = require('util');
 const { exec } = require('child_process');
 const parseString = require('xml2js').parseString;
-const request = require('request');
 
 const User = require('./server/User.js')
 const funcDB = require('./server/functionsDB.js')

@@ -3,12 +3,12 @@ const rand = require("generate-key");
 const webpush = require('web-push');
 const fs = require('fs');
 const path = require('node:path');
+const { pipeline } = require('node:stream/promises');
 const funcDB = require('./functionsDB.js');
 const { subscribe } = require('diagnostics_channel');
-const https = require('https');
-const request = require('request');
 
 const SUPER_ADMIN_UUID = 'admin-uuid-777';
+const MAX_PROFILE_PICTURE_BYTES = 2 * 1024 * 1024;
 const ALLOWED_ACHIEVEMENTS = new Set(['gold', 'anniversaire', 'troll', 'zelda', 'carnaval']);
 const ALLOWED_USER_COLUMNS = new Set([
   'first_name', 'last_name', 'email', 'code_barre', 'classe', 'tuto', 'admin', 'birthday', 'birthmonth',
@@ -168,43 +168,47 @@ module.exports = class User{
     try {
       let users_list = await User.listUserComplete();
       const dirPath = path.join(__dirname, "..", "sources", "profile_picture");
-  
-      if (!fs.existsSync(dirPath)) {
-        fs.mkdirSync(dirPath, { recursive: true });
-      }
-  
+      await fs.promises.mkdir(dirPath, { recursive: true });
+
       for (const user of users_list) {
-        const imageURL = user.picture && user.picture !== "" ? user.picture : "https://lh3.googleusercontent.com/a/default-user=s96-c";
-        const fileName = user.uuid + ".jpg";
-        const filePath = path.join(dirPath, fileName);
-  
-        var agent = new https.Agent({
-          port: '443',
-          path: '/',
-          rejectUnauthorized: false
-        });
-  
-        var options = {
-          url: imageURL,
-          agent: agent
-        };
-  
+        let stagingDir;
         try {
-          // Check if file exists and remove it asynchronously
-          if (fs.existsSync(filePath)) {
-            await fs.promises.rm(filePath);
+          if (!User.isValidAccountId(user.uuid)) throw new Error('Invalid profile picture account');
+          const imageURL = new URL(user.picture || 'https://lh3.googleusercontent.com/a/default-user=s96-c');
+          if (imageURL.protocol !== 'https:') throw new Error('Expected an HTTPS profile picture URL');
+
+          const fileName = user.uuid + '.jpg';
+          const filePath = path.resolve(dirPath, fileName);
+          if (!filePath.startsWith(dirPath + path.sep)) throw new Error('Invalid profile picture path');
+          stagingDir = await fs.promises.mkdtemp(path.join(path.dirname(dirPath), '.profile-download-'));
+          const stagedFile = path.join(stagingDir, fileName);
+          const signal = AbortSignal.timeout(10000);
+          const response = await fetch(imageURL, { signal });
+          if (!response.ok || !response.body) {
+            await response.body?.cancel();
+            throw new Error(`Profile picture download failed (HTTP ${response.status})`);
           }
-  
-          await new Promise((resolve, reject) => {
-            request(options)
-              .pipe(fs.createWriteStream(filePath))
-              .on('finish', resolve)
-              .on('error', reject);
-          });
-  
+
+          await pipeline(response.body, async function* (chunks) {
+            let size = 0;
+            for await (const chunk of chunks) {
+              size += chunk.length;
+              if (size > MAX_PROFILE_PICTURE_BYTES) throw new Error('Profile picture is too large');
+              yield chunk;
+            }
+            if (size === 0) throw new Error('Empty profile picture');
+          }, fs.createWriteStream(stagedFile, { flags: 'wx' }), { signal });
+
+          await fs.promises.rename(stagedFile, filePath);
           console.log(`Image saved for user ${user.uuid}`);
         } catch (error) {
           console.error(`Error processing user ${user.uuid}:`, error);
+        } finally {
+          if (stagingDir) {
+            await fs.promises.rm(stagingDir, { recursive: true, force: true }).catch(error => {
+              console.error('Error cleaning up profile picture download:', error);
+            });
+          }
         }
       }
     } catch (error) {
