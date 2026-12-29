@@ -8,6 +8,12 @@ const { subscribe } = require('diagnostics_channel');
 const https = require('https');
 const request = require('request');
 
+const SUPER_ADMIN_UUID = 'admin-uuid-777';
+const ALLOWED_ACHIEVEMENTS = new Set(['gold', 'anniversaire', 'troll', 'zelda', 'carnaval']);
+const ALLOWED_USER_COLUMNS = new Set([
+  'first_name', 'last_name', 'email', 'code_barre', 'classe', 'tuto', 'admin', 'birthday', 'birthmonth',
+]);
+
 const codeJsonPath = path.join(__dirname,"..","..","code.json");
 const jsonObj = fs.existsSync(codeJsonPath)
   ? JSON.parse(fs.readFileSync(codeJsonPath))
@@ -22,6 +28,14 @@ let db
 module.exports = class User{
   static setDB(newdb){
     db=newdb;
+  }
+
+  static isAllowedAchievement(event) {
+    return ALLOWED_ACHIEVEMENTS.has(event);
+  }
+
+  static isValidAccountId(uuid) {
+    return uuid === SUPER_ADMIN_UUID || uuidG.validate(uuid);
   }
 
   constructor(uuid){
@@ -51,7 +65,7 @@ module.exports = class User{
         try{
           let uuid = uuidG.v4()
           if(email == "super.admin@admin.super"){
-            uuid = "admin-uuid-777"
+            uuid = SUPER_ADMIN_UUID
           }
           db.get("SELECT * FROM 'users' where email=?",[email], (err, data) => {
               try{
@@ -412,6 +426,7 @@ module.exports = class User{
       })
   }
   #setInfo(key,value){
+    if (!ALLOWED_USER_COLUMNS.has(key)) throw new Error('Invalid user column');
     let uuid=this.uuid
     db.get("SELECT * FROM users where uuid=?",[uuid], (err, data) => {
         if(data!=undefined){
@@ -531,12 +546,16 @@ module.exports = class User{
     })
   }
   set achievement(value){
+    if (!Array.isArray(value)) throw new Error('Invalid achievement column');
+    const [column, enabled] = value;
+    if (!ALLOWED_ACHIEVEMENTS.has(column)) throw new Error('Invalid achievement column');
+    const flag = enabled ? 1 : 0;
     let uuid=this.uuid
     db.get("SELECT * FROM achievement where uuid=?",[uuid], (err, data) => {
         if(data!=undefined){
-            db.run("UPDATE achievement SET "+ value[0] +"=? where uuid=?",[value[1],uuid])
+            db.run("UPDATE achievement SET "+ column +"=? where uuid=?",[flag,uuid])
         } else{
-            db.run("INSERT INTO achievement(uuid," + value[0] + ") VALUES (?,?)",[uuid,value[1]])
+            db.run("INSERT INTO achievement(uuid," + column + ") VALUES (?,?)",[uuid,flag])
         }
     })
   }

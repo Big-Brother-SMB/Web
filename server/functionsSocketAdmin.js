@@ -585,10 +585,16 @@ module.exports = class funcSocket{
 
     static setAchievement(socket,user){
         socket.on("setAchievement", async req => {
-            if(await user.admin == 0 || await user.admin == null) return
+            if (!(await user.admin > 0)) return
+            if (!User.isAllowedAchievement(req?.event) || !User.isValidAccountId(req.uuid)) {
+                socket.emit("setAchievement", "error")
+                return
+            }
             try{
-                (new User(req.uuid)).achievement = [req.event,req.value]
-                if(req.value==1) io.of("/interruption").emit("achievement",{event:req.event,uuid:req.uuid});
+                const value = req.value ? 1 : 0
+                const target = new User(req.uuid)
+                target.achievement = [req.event, value]
+                if(value === 1) io.of("/interruption").emit("achievement",{event:req.event,uuid:req.uuid});
                 socket.emit("setAchievement","ok")
             }catch(e){console.error("fsA49");}
         });
