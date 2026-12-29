@@ -9,6 +9,13 @@ const { subscribe } = require('diagnostics_channel');
 
 const SUPER_ADMIN_UUID = 'admin-uuid-777';
 const MAX_PROFILE_PICTURE_BYTES = 2 * 1024 * 1024;
+const PROFILE_PICTURE_HOSTS = new Set(['lh3.googleusercontent.com', 'foyerlycee.stemariebeaucamps.fr']);
+const PROFILE_PICTURE_REDIRECTS = new Set([301, 302, 303, 307, 308]);
+const PROFILE_PICTURE_SIGNATURES = new Map([
+  ['image/jpeg', [[0, Buffer.from('ffd8ff', 'hex')]]],
+  ['image/png', [[0, Buffer.from('89504e470d0a1a0a', 'hex')]]],
+  ['image/webp', [[0, Buffer.from('RIFF')], [8, Buffer.from('WEBP')]]],
+]);
 const ALLOWED_ACHIEVEMENTS = new Set(['gold', 'anniversaire', 'troll', 'zelda', 'carnaval']);
 const ALLOWED_USER_COLUMNS = new Set([
   'first_name', 'last_name', 'email', 'code_barre', 'classe', 'tuto', 'admin', 'birthday', 'birthmonth',
@@ -24,6 +31,53 @@ const VAPID_PRIVATE_KEY = jsonObj.vapidPrivateKey
 const VAPID_PUBLIC_KEY = jsonObj.vapidPublicKey
 
 let db
+
+async function fetchProfilePicture(imageURL, signal) {
+  let url = new URL(imageURL);
+  for (let redirects = 0; redirects <= 10; redirects++) {
+    if (url.protocol !== 'https:' || !PROFILE_PICTURE_HOSTS.has(url.hostname) ||
+        url.port || url.username || url.password) {
+      throw new Error('Unapproved profile picture URL');
+    }
+
+    const response = await fetch(url, { signal, redirect: 'manual' });
+    if (!PROFILE_PICTURE_REDIRECTS.has(response.status)) return response;
+
+    await response.body?.cancel();
+    const location = response.headers.get('location');
+    if (!location) throw new Error('Missing profile picture redirect URL');
+    url = new URL(location, url);
+  }
+  throw new Error('Too many profile picture redirects');
+}
+
+async function* validateProfilePicture(chunks, signatures) {
+  const headerSize = Math.max(...signatures.map(([offset, bytes]) => offset + bytes.length));
+  const header = Buffer.alloc(headerSize);
+  let headerBytes = 0;
+  let size = 0;
+  for await (const chunk of chunks) {
+    size += chunk.length;
+    if (size > MAX_PROFILE_PICTURE_BYTES) throw new Error('Profile picture is too large');
+
+    if (headerBytes === headerSize) {
+      yield chunk;
+      continue;
+    }
+
+    const count = Math.min(headerSize - headerBytes, chunk.length);
+    header.set(chunk.subarray(0, count), headerBytes);
+    headerBytes += count;
+    if (headerBytes < headerSize) continue;
+
+    if (!signatures.every(([offset, bytes]) => bytes.equals(header.subarray(offset, offset + bytes.length)))) {
+      throw new Error('Invalid profile picture signature');
+    }
+    yield header;
+    if (count < chunk.length) yield chunk.subarray(count);
+  }
+  if (headerBytes < headerSize) throw new Error('Incomplete profile picture signature');
+}
 
 module.exports = class User{
   static setDB(newdb){
@@ -167,37 +221,36 @@ module.exports = class User{
   static async download_profile_picture(){
     try {
       let users_list = await User.listUserComplete();
-      const dirPath = path.join(__dirname, "..", "sources", "profile_picture");
-      await fs.promises.mkdir(dirPath, { recursive: true });
+      const dirPath = path.resolve(__dirname, "..", "sources", "profile_picture");
 
       for (const user of users_list) {
         let stagingDir;
         try {
           if (!User.isValidAccountId(user.uuid)) throw new Error('Invalid profile picture account');
-          const imageURL = new URL(user.picture || 'https://lh3.googleusercontent.com/a/default-user=s96-c');
-          if (imageURL.protocol !== 'https:') throw new Error('Expected an HTTPS profile picture URL');
+          const imageURL = user.picture || 'https://lh3.googleusercontent.com/a/default-user=s96-c';
 
           const fileName = user.uuid + '.jpg';
           const filePath = path.resolve(dirPath, fileName);
           if (!filePath.startsWith(dirPath + path.sep)) throw new Error('Invalid profile picture path');
-          stagingDir = await fs.promises.mkdtemp(path.join(path.dirname(dirPath), '.profile-download-'));
-          const stagedFile = path.join(stagingDir, fileName);
           const signal = AbortSignal.timeout(10000);
-          const response = await fetch(imageURL, { signal });
+          const response = await fetchProfilePicture(imageURL, signal);
           if (!response.ok || !response.body) {
             await response.body?.cancel();
             throw new Error(`Profile picture download failed (HTTP ${response.status})`);
           }
 
-          await pipeline(response.body, async function* (chunks) {
-            let size = 0;
-            for await (const chunk of chunks) {
-              size += chunk.length;
-              if (size > MAX_PROFILE_PICTURE_BYTES) throw new Error('Profile picture is too large');
-              yield chunk;
-            }
-            if (size === 0) throw new Error('Empty profile picture');
-          }, fs.createWriteStream(stagedFile, { flags: 'wx' }), { signal });
+          const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+          const signatures = PROFILE_PICTURE_SIGNATURES.get(contentType);
+          if (!signatures) {
+            await response.body.cancel();
+            throw new Error('Invalid profile picture content type');
+          }
+
+          await fs.promises.mkdir(dirPath, { recursive: true });
+          stagingDir = await fs.promises.mkdtemp(path.join(path.dirname(dirPath), '.profile-download-'));
+          const stagedFile = path.join(stagingDir, fileName);
+          await pipeline(response.body, chunks => validateProfilePicture(chunks, signatures),
+            fs.createWriteStream(stagedFile, { flags: 'wx' }), { signal });
 
           await fs.promises.rename(stagedFile, filePath);
           console.log(`Image saved for user ${user.uuid}`);
