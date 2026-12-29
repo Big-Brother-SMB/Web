@@ -6,6 +6,9 @@ const menuAdapter = require('./midi/menuAdapter.js')
 const closureService = require('./midi/closureService.js')
 const cateringAccess = require('./midi/cateringAccess.js')
 const { run, all } = require('./midi/dbHelpers.js')
+const musicCommands = new Set([
+    'download', 'play', 'pause', 'stop', 'play itunes', 'pause itunes', 'close', 'progress', 'volume',
+])
 let io = null
 let db = null
 
@@ -535,9 +538,14 @@ module.exports = class funcSocket{
 
     static sendMusic(socket,user){
         socket.on("sendMusic", async req => {
-            if(await user.admin == 0 || await user.admin == null) return
+            if (!(await user.admin > 0)) return
+            const event = req?.event
+            if (!musicCommands.has(event)) {
+                socket.emit("sendMusic", "error")
+                return
+            }
             try{
-                io.of("/music").emit(req.event,req);
+                io.of("/music").emit(event, req);
                 socket.emit("sendMusic","ok")
             }catch(e){console.error("fsA51");}
         });
