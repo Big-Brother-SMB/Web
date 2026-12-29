@@ -16,6 +16,11 @@ function writeCookie(key, value){
   cookie[key]=value
 }
 
+function deleteCookie(key) {
+  document.cookie = key + "=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
+  delete cookie[key];
+}
+
 function readCookie(key){
   return cookie[key];
 }
@@ -42,6 +47,8 @@ if(params.token!=null){
   writeCookie("key",params.token)
   listKey.push(params.token)
   saveListKey()
+
+  window.history.replaceState({}, document.title, window.location.pathname);
 }
 
 if(params.err!=null){
@@ -64,7 +71,7 @@ try{
     list_id_data.push(await (new Promise(async function(resolve, reject) {
       socket.emit("id_data","");
       socket.once("id_data",result => {
-        socket.disconnected
+        socket.disconnect()
         resolve(result)
       });
       setTimeout(reject,5000)
@@ -126,13 +133,19 @@ list_id_data.forEach(id_data=>{
     let supp = document.createElement('img')
     supp.classList.add('account_img_supp')
     supp.setAttribute("src","/assets/index/remove.png")
-    supp.addEventListener('click',()=>{
-      const index = list_id_data.indexOf(id_data)
-      list_id_data.splice(index,1)
-      listKey.splice(index,1)
-      saveListKey()
-      document.getElementById("list_accounts").removeChild(div)
-    })
+    supp.addEventListener('click', () => {
+      const index = list_id_data.indexOf(id_data);
+      if (index > -1) {
+        // Si le compte supprimé est le compte actuellement actif, on supprime le cookie "key"
+        if (readCookie("key") === id_data.key) {
+          deleteCookie("key");
+        }
+        list_id_data.splice(index, 1);
+        listKey.splice(index, 1);
+        saveListKey();
+      }
+      document.getElementById("list_accounts").removeChild(div);
+    });
     div.appendChild(supp)
 
     div.addEventListener("click",function(event){
