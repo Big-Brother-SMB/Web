@@ -1,17 +1,13 @@
 const http = require('http');
 const https = require('https');
-const url = require('url');
 const uuidG = require('uuid');
 const sqlite3 = require('sqlite3')
-const { google, chat_v1 } = require('googleapis');
 const { Server } = require("socket.io");
 const fs = require('fs');
-const rand = require("generate-key");
 const dateTime = require('date-and-time');
 const { firestore } = require('googleapis/build/src/apis/firestore');
 const path = require('node:path');
 const { setgroups } = require('process');
-const { generateKey } = require('crypto');
 const { table } = require('console');
 const { promisify } = require('util');
 const { exec } = require('child_process');
@@ -25,6 +21,7 @@ const UserSelect = require('./server/UserSelect.js')
 const init_DB = require('./server/initDB.js')
 const generatePage = require('./server/generatePage.js')
 const handlePostImageUpload = require('./server/postImageUpload.js')
+const createGoogleLogin = require('./server/googleLogin.js')
 const menuAdapter = require('./server/midi/menuAdapter.js')
 const closureService = require('./server/midi/closureService.js')
 const cateringAccess = require('./server/midi/cateringAccess.js')
@@ -41,11 +38,9 @@ const isLocal = (() => {
   }
 })();
 const VAPID_PUBLIC_KEY = jsonObj.vapidPublicKey
-const oauth2Client = new google.auth.OAuth2(
-  jsonObj.client_id,
-  jsonObj.code_secret,
-  address+"connexion/oauth2callback"
-);
+const googleLogin = createGoogleLogin({
+  address, clientId: jsonObj.client_id, clientSecret: jsonObj.code_secret, isLocal,
+});
 
 // show the version in the html files
 const pkgPath = path.join(__dirname, "/package.json");
@@ -83,11 +78,6 @@ function mimeTypesFunc(extName){
   }
 }
 
-const authorizationUrl = oauth2Client.generateAuthUrl({
-  scope: ["https://www.googleapis.com/auth/userinfo.email","https://www.googleapis.com/auth/userinfo.profile","openid"],
-  include_granted_scopes: true
-});
-
 let server
 let db = new sqlite3.Database(path.join(__dirname,"..","main.db"), async err => {
   if (err)
@@ -113,9 +103,11 @@ let db = new sqlite3.Database(path.join(__dirname,"..","main.db"), async err => 
       return;
     }
 
-    if (req.url == '/connexion/apigoogle') {
-      res.writeHead(301, { "Location": authorizationUrl });
-      res.end();
+    const requestPath = req.url.split('?', 1)[0];
+    if (req.method === 'GET' && requestPath === '/connexion/apigoogle') {
+      googleLogin.start(res);
+    } else if (req.method === 'GET' && requestPath === '/connexion/oauth2callback') {
+      await googleLogin.complete(req, res);
     } else if (req.url == '/push/key') {
       res.writeHead(200, {'Content-Type': 'application/json'});
       res.end(JSON.stringify({"key":VAPID_PUBLIC_KEY}));
@@ -153,35 +145,6 @@ let db = new sqlite3.Database(path.join(__dirname,"..","main.db"), async err => 
       });*/
     } else if (req.url == '/fileupload/image') {
       await handlePostImageUpload(req, res);
-    } else if (req.url.startsWith('/connexion/oauth2callback')) {
-      let q = url.parse(req.url, true).query;
-      if (q.error || q.code===undefined) {
-        console.log('Error:' + q.error);
-      } else {
-        try {
-          let { tokens } = await oauth2Client.getToken(q.code);
-          oauth2Client.setCredentials(tokens);
-          var oauth2 = google.oauth2({
-            auth: oauth2Client,
-            version: 'v2'
-          });
-          
-          let {data} = await oauth2.userinfo.get();
-          if(data.email.split("@")[1]=="stemariebeaucamps.fr"){
-            let tokenAuth = await (await User.createUser(data.email,data.picture)).createToken()
-            res.writeHead(301, { "Location" : address+"index.html?token=" + tokenAuth});
-            res.end();        
-          } else {
-            res.writeHead(301, { "Location" : address+"index.html?err=Il faut une adresse email stemariebeaucamps.fr"});
-            res.end();
-          }
-        } catch (e) {
-          console.error(e);
-          console.error("error:main 1");
-          res.writeHead(301, { "Location" : address+"index.html?err=Erreur inconnue"});
-          res.end();
-        }
-      }
     } else {
       let [file,extName,err404] = await generatePage(req.url)
       

@@ -45,7 +45,7 @@ if(params.token!=null){
 }
 
 if(params.err!=null){
-  document.getElementById("infos").innerHTML += params.err + "<br>"
+  document.getElementById("infos").append(document.createTextNode(params.err), document.createElement("br"))
 }
 
 

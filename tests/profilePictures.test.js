@@ -13,11 +13,12 @@ async function createFixture(t) {
   const project = path.join(root, 'web');
   const server = path.join(project, 'server');
   const pictures = path.join(project, 'sources', 'profile_picture');
-  await fs.mkdir(server, { recursive: true });
+  await fs.mkdir(path.join(server, 'midi'), { recursive: true });
   await fs.mkdir(pictures, { recursive: true });
   await fs.writeFile(path.join(root, 'code.json'), '{}');
   await fs.writeFile(path.join(server, 'functionsDB.js'), 'module.exports = {};');
   await fs.copyFile(path.join(__dirname, '../server/User.js'), path.join(server, 'User.js'));
+  await fs.copyFile(path.join(__dirname, '../server/midi/dbHelpers.js'), path.join(server, 'midi/dbHelpers.js'));
   await fs.symlink(path.join(__dirname, '../node_modules'), path.join(project, 'node_modules'), 'dir');
   return { User: require(path.join(server, 'User.js')), pictures };
 }

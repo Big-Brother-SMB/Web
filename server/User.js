@@ -1,10 +1,11 @@
 const uuidG = require('uuid');
-const rand = require("generate-key");
+const { randomBytes } = require('node:crypto');
 const webpush = require('web-push');
 const fs = require('fs');
 const path = require('node:path');
 const { pipeline } = require('node:stream/promises');
 const funcDB = require('./functionsDB.js');
+const { run } = require('./midi/dbHelpers.js');
 const { subscribe } = require('diagnostics_channel');
 
 const SUPER_ADMIN_UUID = 'admin-uuid-777';
@@ -147,16 +148,11 @@ module.exports = class User{
       })
   }
 
-  createToken(){
-      let uuid=this.uuid
-      return new Promise(function(resolve, reject) {
-        try{
-          let tokenAuth = rand.generateKey(24);
-          let date = new Date()
-          db.run("INSERT INTO token(token,uuid,creation,last_use) VALUES(?,?,?,?)", [tokenAuth,uuid,date,date])
-          resolve(tokenAuth)
-        } catch (e) {console.error("U");;console.log('d5');}
-      })
+  async createToken(){
+    const token = randomBytes(32).toString('base64url');
+    const date = new Date();
+    await run(db, "INSERT INTO token(token,uuid,creation,last_use) VALUES(?,?,?,?)", [token, this.uuid, date, date]);
+    return token;
   }
   
   suppAllToken(){
