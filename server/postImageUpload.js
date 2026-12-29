@@ -39,7 +39,7 @@ async function checkSignature(filePath, signature) {
   const file = await fs.open(filePath, 'r');
   try {
     const header = Buffer.alloc(signature.length);
-    const { bytesRead } = await file.read(header);
+    const { bytesRead } = await file.read(header, 0, header.length, 0);
     if (bytesRead !== signature.length || !header.equals(signature)) {
       throw new UploadError(400);
     }
@@ -95,7 +95,7 @@ module.exports = async function handlePostImageUpload(
 
     const id = requestedId ?? uuid();
     const existingPost = await funcDB.getPostGroup(id);
-    if (existingPost && !isAdmin && !groups.includes(existingPost.group2)) {
+    if (existingPost && existingPost.group2 !== group) {
       throw new UploadError(403);
     }
 
@@ -112,14 +112,16 @@ module.exports = async function handlePostImageUpload(
     location = '/asso/' + srcs[group];
     const imageUrl = '/asso/post_image/' + fileName;
     const text = '<img src="' + imageUrl + '" class="image_post">';
-    if (!await funcDB.setImagePost({ id, from: user.uuid, group, title, text, date }, existingPost)) {
+    if (!await funcDB.setPost({ id, from: user.uuid, group, title, text, date }, existingPost)) {
       throw new UploadError(403);
     }
     uncommittedImage = undefined;
-    try {
-      await User.sendNotifAll(title, null, imageUrl, location.slice(1));
-    } catch (error) {
-      console.error('Notification de publication :', error);
+    if (!existingPost) {
+      try {
+        await User.sendNotifAll(title, null, imageUrl, location.slice(1));
+      } catch (error) {
+        console.error('Notification de publication :', error);
+      }
     }
   } catch (error) {
     if (error instanceof UploadError) {

@@ -230,6 +230,13 @@ function initDB(db) {
         // Publications
         await run(db, 'CREATE TABLE IF NOT EXISTS post(id uuid,from2 uuid,group2 text,title text,text text,date Date)');
         await run(db, 'CREATE TABLE IF NOT EXISTS post_lu(id uuid,user uuid)');
+        await run(db, `
+          CREATE TRIGGER IF NOT EXISTS delete_post_receipts AFTER DELETE ON post
+          WHEN NOT EXISTS (SELECT 1 FROM post WHERE id = OLD.id)
+          BEGIN
+            DELETE FROM post_lu WHERE id = OLD.id;
+          END
+        `);
 
         // Lieux
         await run(db, 'CREATE TABLE IF NOT EXISTS lieu_info(lieu text,semaine int2,day int2,creneau int2,ouvert int2,msg text,title text,texte text,places int2)');

@@ -81,6 +81,7 @@ export async function init(common){
             title.setAttribute("type","text")
             title.setAttribute("placeholder","Titre")
             title.setAttribute("value",titleStr)
+            title.maxLength=255
             title.style.marginBottom="20px"
             body.appendChild(title)
 

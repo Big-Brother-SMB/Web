@@ -489,13 +489,14 @@ module.exports = class funcDB{
     return get(db, 'SELECT group2 FROM post WHERE id = ?', [id]);
   }
 
-  static async setImagePost({ id, from, group, title, text, date }, existingPost) {
+  static async setPost({ id, from, group, title, text, date }, existingPost) {
+    if (existingPost && group !== existingPost.group2) return false;
     const result = existingPost
       ? await run(db, `
-          UPDATE post SET from2 = ?, group2 = ?, title = ?, text = ?, date = ?
+          UPDATE post SET from2 = ?, title = ?, text = ?, date = ?
           WHERE id = ? AND group2 IS ?
           AND NOT EXISTS (SELECT 1 FROM post WHERE id = ? AND group2 IS NOT ?)
-        `, [from, group, title, text, date, id, existingPost.group2, id, existingPost.group2])
+        `, [from, title, text, date, id, group, id, group])
       : await run(db, `
           INSERT INTO post (id, from2, group2, title, text, date)
           SELECT ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM post WHERE id = ?)
@@ -503,42 +504,14 @@ module.exports = class funcDB{
     return result.changes > 0;
   }
 
-  static setPost(id,from,group,title,text,date){
-    db.get("SELECT * FROM post where id=?",[id], (err, data) => {
-      if(data==undefined){
-        db.run("INSERT INTO post(id,from2,group2,title,text,date) VALUES (?,?,?,?,?,?)",[id,from,group,title,text,date])
-      } else{
-        db.run("UPDATE post SET from2=?,group2=?,title=?,text=?,date=? WHERE id=?",[from,group,title,text,date,id])
-      }
-    })
-  }
-
-  static getPostWithAllLu(id){
-    return new Promise(function(resolve, reject) {
-      db.get("SELECT * FROM post WHERE id=?",[id],async (err, data) => {
-        try {
-          if(data!=undefined){
-            let r = await new Promise(async function(resolve2, reject2) {
-              db.all("SELECT * FROM post_lu WHERE id=?",[id], async (err, data2) => {
-                resolve2(data2)
-              })
-            })
-            if(r!=undefined){
-              data.lu=[]
-              r.forEach(e=>{
-                data.lu.push(e.user)
-              })
-            }else{
-              data.lu=[]
-            }
-            resolve(data)
-          }else{
-            resolve(null)
-          }
-        }catch(e){console.error("fDB");;console.log('7-a11');;resolve(null)}
-      })
-      setTimeout(reject,5000)
-    })
+  static async getPostWithAllLu(id, group) {
+    const post = await get(db, `
+      SELECT post.*, (SELECT json_group_array(user) FROM post_lu WHERE id = post.id) AS lu
+      FROM post WHERE id = ? AND group2 IS ?
+      AND NOT EXISTS (SELECT 1 FROM post WHERE id = ? AND group2 IS NOT ?)
+    `, [id, group, id, group]);
+    if (!post) return null;
+    return { ...post, lu: JSON.parse(post.lu) };
   }
 
   static getPost(user){
@@ -571,17 +544,20 @@ module.exports = class funcDB{
     })
   }
 
-  static postLu(id,user){
-    db.get("SELECT * FROM post_lu where id=? and user=?",[id,user], (err, data) => {
-      if(data==undefined){
-        db.run("INSERT INTO post_lu(id,user) VALUES (?,?)",[id,user])
-      }
-    })
+  static postLu(id, user) {
+    return run(db, `
+      INSERT INTO post_lu (id, user) SELECT ?, ?
+      WHERE EXISTS (SELECT 1 FROM post WHERE id = ?)
+      AND NOT EXISTS (SELECT 1 FROM post_lu WHERE id = ? AND user = ?)
+    `, [id, user, id, id, user]);
   }
 
-  static delPost(id){
-    db.run("delete from post WHERE id=?",[id])
-    db.run("delete from post_lu WHERE id=?",[id])
+  static async delPost(id, group) {
+    const result = await run(db, `
+      DELETE FROM post WHERE id = ? AND group2 IS ?
+      AND NOT EXISTS (SELECT 1 FROM post WHERE id = ? AND group2 IS NOT ?)
+    `, [id, group, id, group]);
+    return result.changes > 0;
   }
 
 

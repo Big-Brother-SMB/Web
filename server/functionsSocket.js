@@ -63,6 +63,15 @@ const listHoraires = [[7,50],[8,49],[10,1],[11,0],[12,20],[13,14],[14,13],[15,25
 const listGroups = ["Club info","Matches Heads","La pieuvre","BDL","Lycéens humanitaires"]
 const srcs = {"Club info":"Club_Info","Matches Heads":"Matches_Heads","La pieuvre":"La_pieuvre","BDL":"BDL","Lycéens humanitaires":"humanitaire"}
 
+function isPostId(id) {
+    return (typeof id === 'string' && id.trim() !== '') || Number.isSafeInteger(id)
+}
+
+async function getPostAccess(user) {
+    const [groups, admin] = await Promise.all([user.groups, user.admin])
+    return { groups, isAdmin: admin > 0 }
+}
+
 module.exports = class funcSocket{
     static setDB(newdb){
         db = newdb
@@ -436,43 +445,69 @@ module.exports = class funcSocket{
 
     static setPost(socket,user){
         socket.on('setPost', async req => {
-            let test = false
-            let user_groups = await user.groups
-            let src = srcs[req.group]
-            listGroups.forEach(async g=>{
-                if(user_groups.indexOf(g)!=-1 && req.group==g){
-                    test = true
-                }
-            })
-            if((await user.admin == 0 || await user.admin == null) && !test) return
+            const { id, group, title, text, date } = req ?? {}
+            if (!isPostId(id) || !listGroups.includes(group) || !Object.prototype.hasOwnProperty.call(srcs, group) ||
+                typeof title !== 'string' || title.length > 255 || typeof text !== 'string') {
+                socket.emit('setPost', 'error')
+                return
+            }
             try{
-                User.sendNotifAll(req.title,req.text,"/asso/"+src+"/Images/logo.jpg","asso/"+src)
-                await funcDB.setPost(req.id,user.uuid,req.group,req.title,req.text,req.date)
-                socket.emit('setPost',"ok")
-            }catch(e){console.error("fs29");}
+                const { groups, isAdmin } = await getPostAccess(user)
+                if (!isAdmin && !groups.includes(group)) {
+                    socket.emit('setPost', 'error')
+                    return
+                }
+                const existing = await funcDB.getPostGroup(id)
+                if (existing && existing.group2 !== group) {
+                    socket.emit('setPost', 'error')
+                    return
+                }
+                const { sanitizePostText } = await import('./postContent.mjs')
+                const safeText = sanitizePostText(text)
+                if (!await funcDB.setPost({ id, from: user.uuid, group, title, text: safeText, date }, existing)) {
+                    socket.emit('setPost', 'error')
+                    return
+                }
+                if (!existing) {
+                    const src = srcs[group]
+                    await User.sendNotifAll(title, safeText, '/asso/' + src + '/Images/logo.jpg', 'asso/' + src)
+                        .catch(error => console.error('Notification de publication :', error))
+                }
+                socket.emit('setPost', 'ok')
+            }catch(e){
+                console.error("fs29")
+                socket.emit('setPost', 'error')
+            }
         });
     }
 
     static getPostWithAllLu(socket,user){
         socket.on('getPostWithAllLu', async req => {
-            let test = false
-            let user_groups = await user.groups
-            listGroups.forEach(async g=>{
-                if(user_groups.indexOf(g)!=-1){
-                    test = true
-                }
-            })
-            if((await user.admin == 0 || await user.admin == null) && !test) return
             try{
-                socket.emit('getPostWithAllLu',await funcDB.getPostWithAllLu(req.id))
-            }catch(e){console.error("fs30");}
+                const existing = isPostId(req?.id) ? await funcDB.getPostGroup(req.id) : null
+                if (existing) {
+                    const { groups, isAdmin } = await getPostAccess(user)
+                    if (isAdmin || groups.includes(existing.group2)) {
+                        const post = await funcDB.getPostWithAllLu(req.id, existing.group2)
+                        const { sanitizePostText } = await import('./postContent.mjs')
+                        socket.emit('getPostWithAllLu', post && { ...post, text: sanitizePostText(post.text) })
+                        return
+                    }
+                }
+                socket.emit('getPostWithAllLu', null)
+            }catch(e){
+                console.error("fs30")
+                socket.emit('getPostWithAllLu', null)
+            }
         });
     }
 
     static getPost(socket,user){
         socket.on('getPost', async req => {
             try{
-                socket.emit('getPost',await funcDB.getPost(user.uuid))
+                const posts = await funcDB.getPost(user.uuid)
+                const { sanitizePostText } = await import('./postContent.mjs')
+                socket.emit('getPost', posts?.map(post => ({ ...post, text: sanitizePostText(post.text) })) ?? [])
             }catch(e){console.error("fs31");}
         });
     }
@@ -488,18 +523,20 @@ module.exports = class funcSocket{
 
     static delPost(socket,user){
         socket.on('delPost', async req => {
-            let test = false
-            let user_groups = await user.groups
-            listGroups.forEach(async g=>{
-                if(user_groups.indexOf(g)!=-1){
-                    test = true
-                }
-            })
-            if((await user.admin == 0 || await user.admin == null) && !test) return
             try{
-                await funcDB.delPost(req.id)
-                socket.emit('delPost',"ok")
-            }catch(e){console.error("fs33");}
+                const existing = isPostId(req?.id) ? await funcDB.getPostGroup(req.id) : null
+                if (existing) {
+                    const { groups, isAdmin } = await getPostAccess(user)
+                    if ((isAdmin || groups.includes(existing.group2)) && await funcDB.delPost(req.id, existing.group2)) {
+                        socket.emit('delPost', 'ok')
+                        return
+                    }
+                }
+                socket.emit('delPost', 'error')
+            }catch(e){
+                console.error("fs33")
+                socket.emit('delPost', 'error')
+            }
         });
     }
 
