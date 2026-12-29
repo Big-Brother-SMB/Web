@@ -1,6 +1,5 @@
 const fs = require('fs')
 const {promisify} = require('util')
-const url = require('url');
 const path = require('path');
 const User = require('./User.js')
 const archiver = require('archiver');
@@ -10,32 +9,64 @@ const writeFileAsync = promisify(fs.writeFile)
 
 const READ_OPTIONS = {encoding:'UTF-8'}
 const sources_url = path.join(__dirname,"..","sources");
+const sourcesRoot = path.resolve(sources_url);
+const sensitiveExtensions = new Set(['.db', '.env', '.key', '.pem', '.log', '.bak']);
+
+function resolveSafePath(root, ...segments) {
+  const resolved = path.resolve(root, ...segments);
+  if (!resolved.startsWith(root + path.sep) || segments.some(segment =>
+    segment.includes('\0') || /[\\/]/.test(segment) ||
+    segment.includes('..') || segment.startsWith('.') ||
+    sensitiveExtensions.has(path.extname(segment).toLowerCase())
+  )) {
+    throw new Error('Invalid source path');
+  }
+  return resolved;
+}
+
+function escapeHtmlAttribute(value) {
+  const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  return value.replace(/[&<>"']/g, character => entities[character]);
+}
 
 const jsonObj = JSON.parse(fs.readFileSync(path.join(__dirname,"..","..","code.json")));
 const py_token = jsonObj.admin
 
 module.exports = async(req_url) => {
-  let pathName = url.parse(req_url).path.split('?')[0];
-  
-  if(pathName === '/'){
-    pathName = '/index.html';
+  const [rawPath, token] = req_url.split('?');
+  const realSourcesRoot = await fs.promises.realpath(sourcesRoot);
+  async function readSourceFile(segments, options) {
+    const resolved = resolveSafePath(sourcesRoot, ...segments);
+    const realPath = await fs.promises.realpath(resolved);
+    if (!realPath.startsWith(realSourcesRoot + path.sep)) {
+      throw new Error('Invalid source path');
+    }
+    resolveSafePath(realSourcesRoot, ...path.relative(realSourcesRoot, realPath).split(path.sep));
+    return readFileAsync(realPath, options);
   }
-  let extName = path.extname(pathName);
-  let fichier
-  let err404=false
 
+  let pathName;
+  let extName;
+  let fichier;
   try{
-    let user = await User.searchToken(url.parse(req_url).path.split('?')[1])
-    if(pathName=="/database.db" && await user.admin > 0){
+    pathName = decodeURIComponent(rawPath);
+    if (pathName === '/') pathName = '/index.html';
+    extName = path.extname(pathName);
+    const segments = pathName.split('/').filter(Boolean);
+    const needsSession = token !== undefined || rawPath === '/database.db' || rawPath === '/PyScan.zip';
+    const user = needsSession ? await User.searchToken(token) : null;
+
+    if(rawPath=="/database.db" && await user.admin > 0){
       fichier = await readFileAsync(path.join(sources_url,"..","..","main.db"))
-    }else if(pathName=="/PyScan.zip" && await user.admin > 0){
+    }else if(rawPath=="/PyScan.zip" && await user.admin > 0){
       await writeFileAsync(path.join(sources_url,"..","PyScan","save.txt"),py_token+"\n");
       await zipDirectory(path.join(sources_url,"..","PyScan"),path.join(sources_url,"..","PyScan.zip"))
       fichier = await readFileAsync(path.join(sources_url,"..","PyScan.zip"))
-    }else if(pathName=="/profile_picture/all"){
+    }else if(rawPath=="/profile_picture/all"){
       await zipDirectory(path.join(sources_url,"..","sources","profile_picture"),path.join(sources_url,"..","profile_picture.zip"))
       fichier = await readFileAsync(path.join(sources_url,"..","profile_picture.zip"))
     }else if(extName == ''){
+      resolveSafePath(sourcesRoot, ...segments);
       let baseName = path.basename(pathName,extName);
       let dirName = path.dirname(pathName);
 
@@ -44,40 +75,33 @@ module.exports = async(req_url) => {
         typeSideBar="user"
       }
       const [modele,tete,titre,main,sidebar] = await Promise.all([
-        readFileAsync(path.join(sources_url,'share','model.html'),READ_OPTIONS),
-        readFileAsync(path.join(sources_url,dirName,baseName,baseName+'.tete.html'),READ_OPTIONS),
-        readFileAsync(path.join(sources_url,dirName,baseName,baseName+'.titre.html'),READ_OPTIONS),
-        readFileAsync(path.join(sources_url,dirName,baseName,baseName+'.main.html'),READ_OPTIONS),
-        readFileAsync(path.join(sources_url,'share',typeSideBar+'_sidebar.html'),READ_OPTIONS)
+        readSourceFile(['share','model.html'], READ_OPTIONS),
+        readSourceFile([...segments, baseName+'.tete.html'], READ_OPTIONS),
+        readSourceFile([...segments, baseName+'.titre.html'], READ_OPTIONS),
+        readSourceFile([...segments, baseName+'.main.html'], READ_OPTIONS),
+        readSourceFile(['share',typeSideBar+'_sidebar.html'], READ_OPTIONS)
       ])
       if(dirName!="/") dirName+="/"
       fichier = modele.toString()
-        .replace('{{CSS}}',dirName+baseName+"/"+baseName+'.css')
+        .replace('{{CSS}}', () => escapeHtmlAttribute(
+          (dirName+baseName+"/"+baseName+'.css').split('/').map(encodeURIComponent).join('/')
+        ))
         .replace('{{EN-TETE}}',tete.toString())
         .replace('{{TITRE}}',titre.toString())
         .replace('{{MAIN}}',main.toString())
         .replace('{{SIDEBAR}}',sidebar.toString())
-    }else if(extName =='.html' || extName == '.css' || extName == '.js'){
-      fichier = await readFileAsync(path.join(sources_url,pathName),READ_OPTIONS)
-    }else{//autre extName
-      fichier = await readFileAsync(path.join(sources_url,pathName))
+    }else{
+      const options = ['.html', '.css', '.js'].includes(extName) ? READ_OPTIONS : undefined;
+      fichier = await readSourceFile(segments, options);
     }
   }catch(e){
-    //console.error("gP");
-    console.log('No found page: ' + pathName);
-    fichier = await readFileAsync(path.join(sources_url,"share","404.html"),READ_OPTIONS)
-    err404=true
+    if (e.code === 'ENOENT' && pathName?.startsWith('/profile_picture/')) {
+      return [await readSourceFile(['assets', 'default-user.png']), extName || '.html', false];
+    }
+    return [await readSourceFile(['share', '404.html'], READ_OPTIONS), '.html', true];
   }
 
-  if(extName==''){
-    extName='.html'
-  }
-
-  if(pathName.includes("/profile_picture/") && err404){
-    err404=false
-    fichier = await readFileAsync(path.join(sources_url,"assets","default-user.png"))
-  }
-  return [fichier,extName,err404]
+  return [fichier, extName || '.html', false];
 }
 
 
