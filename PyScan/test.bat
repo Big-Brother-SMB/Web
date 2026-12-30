@@ -1,2 +1,0 @@
-python pyscan.py
-pause

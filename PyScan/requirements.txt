@@ -1,0 +1,6 @@
+python-socketio[client]
+pynput
+pillow
+python-vlc
+requests
+pywin32; sys_platform == "win32"
