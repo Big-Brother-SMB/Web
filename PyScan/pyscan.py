@@ -1108,7 +1108,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 
                 if prof == 3 and  len(laser_scan_number) == 9:
                    cur_num = laser_scan_number
-                   print(f">>> Search: {cur_num} that's a teacher ") #verif si l'ajout de that's a teacher n'a pas d'impact 
+                   print(f">>> Search: {laser_scan_number} that's a teacher ") #verif si l'ajout de that's a teacher n'a pas d'impact 
                    
                    anti_boucle =0
                    prof =0 
@@ -1117,7 +1117,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 run_on_ui(lambda: controle_safe(cur_num))
             elif len(number ) == 9 and code_prof == True:
                  print(f">>> Search: {number}")
-                 run_on_ui(lambda: controle_safe(cur_num))
+                 run_on_ui(lambda: controle_safe(number))
             else:
                 run_on_ui(lambda: reset_scan_ui(cur_num))
             
