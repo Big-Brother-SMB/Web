@@ -254,10 +254,20 @@ let db = new sqlite3.Database(path.join(__dirname,"..","main.db"), err => {
   
   io = new Server(server)
   funcSocketAdmin.init(io)
-  io.of("/admin").on("connection", async (socket) => {
-    let user = await User.searchToken(socket.handshake.auth.token)
+  io.of("/admin").use(async (socket, next) => {
+    try {
+      const user = await User.searchToken(socket.handshake.auth.token)
+      socket.user = user
+      socket.isAdmin = (await user.admin) > 0
+      next()
+    } catch (e) {
+      next(e)
+    }
+  })
+  io.of("/admin").on("connection", (socket) => {
+    const user = socket.user
 
-    if(await user.admin > 0){
+    if(socket.isAdmin){
       funcSocketAdmin.setMyAdminMode(socket,user)
       funcSocketAdmin.addGlobalPoint(socket,user)
       funcSocketAdmin.addPersonalPoint(socket,user)
@@ -326,9 +336,19 @@ let db = new sqlite3.Database(path.join(__dirname,"..","main.db"), err => {
       funcSocketAdmin.resetDB(socket,user)
     }
   })
-  io.on("connection", async (socket) => {
+  io.use(async (socket, next) => {
     try {
-      let user = await User.searchToken(socket.handshake.auth.token)
+      socket.user = await User.searchToken(socket.handshake.auth.token)
+      next()
+    } catch (e) {
+      console.error(e)
+      console.error("error:main 3")
+      next(e)
+    }
+  })
+  io.on("connection", (socket) => {
+    try {
+      const user = socket.user
       funcSocket.id_data(socket,user)
       funcSocket.getBanderole(socket,user)
       funcSocket.log(socket,user)
