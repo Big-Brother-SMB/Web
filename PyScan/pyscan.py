@@ -1061,22 +1061,66 @@ def main(argv: Sequence[str] | None = None) -> int:
             number = ""
             laser_scan_number = ""
         elif kind == "digit" and digit is not None:
-            if len(number) >= 5:
+            if len(number) >= 5 and code_prof == False :
                 number = ""
+            elif len(number)>= 9 and code_prof == True :
+                number= ""
             laser_scan_number += digit
             number += digit
 
-            if len(laser_scan_number) == 5:
-                number = laser_scan_number
-            cur_num = number
-            run_on_ui(lambda: text.set(cur_num))
-
-            if len(number) == 5:
+            if len(laser_scan_number) >= 5:
+                """ When `prof` equals 0, it is in a pending state; 
+                3 indicates that  is a teacher's code; 
+                When `laser_scan_number` reaches 5, the program waits for 0.2 seconds 
+                and then checks whether the value has increased; if it has, 
+                it sets `prof` to 3 and waits until 9 values ​​have been received. 
+                Otherwise, it proceeds as in the previous system. Furthermore, 
+                if a value arrives before the 0.2 seconds have elapsed, 
+                it immediately sets `prof` to 3 and waits for the 9 values.
+                  """        
+                
+                def verification_prof(): 
+                   global laser_scan_numb
+                       
+                       
+                   if len(laser_scan_number) >=6 :
+                       prof = 3
+                       
+                   elif len(laser_scan_number) == 5:
+                       number = laser_scan_number
+                       anti_boucle=0
+                       print(f">>> Search1: {number}")
+                       prof = 0
+                       
+                   else:
+                       print("sorti de la boucle  de if len(laser_scan_number) >=6 :")
+                    
+                
+                if prof == 0 and len(laser_scan_number) > 6:
+                    timer_prof.cancel()
+                    prof = 3
+                    
+                if prof == 0 and anti_boucle == 0 :
+                    anti_boucle= 1
+                    timer_prof = threading.Timer(0.2, verification_prof)
+                    timer_prof.daemon = True  # Évite de bloquer la fermeture du programme
+                    timer_prof.start()
+                
+                if prof == 3 and  len(laser_scan_number) == 9:
+                   cur_num = laser_scan_number
+                   print(f">>> Search: {cur_num} that's a teacher ") #verif si l'ajout de that's a teacher n'a pas d'impact 
+                   
+                   anti_boucle =0
+                   prof =0 
+            if len(number) == 5 and code_prof == False:
                 print(f">>> Search: {number}")
                 run_on_ui(lambda: controle_safe(cur_num))
+            elif len(number ) == 9 and code_prof == True:
+                 print(f">>> Search: {number}")
+                 run_on_ui(lambda: controle_safe(cur_num))
             else:
                 run_on_ui(lambda: reset_scan_ui(cur_num))
-
+            
         with laser_lock:
             if not is_closing:
                 timer = threading.Timer(0.2, _clear_laser)
@@ -1520,7 +1564,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             except Exception:
                 pass
         button_stop_music.pack_forget()
-
+    def passage_prof() -> None:
+        nonlocal code_prof
+        code_prof = not code_prof
+        button_passage_prof.config(bg="red" if code_prof else couleur_defaut_passage_prof, activebackground = "red" if code_prof else couleur_defaut_passage_prof,)
     def on_closing() -> None:
         nonlocal is_closing, refresh_timer, laser_timer, keyboard_listener
         if is_closing:
@@ -1635,7 +1682,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         nonlocal mode_select_time_slot
         mode_select_time_slot = LIST_CRENEAU.index(creneau_combo.get())
         refresh(False)
-
+    
     creneau_combo.bind("<<ComboboxSelected>>", action_combobox_selected_creneau)
     creneau_combo.current(0)
     creneau_combo.pack()
@@ -1684,7 +1731,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     topmost_bool = BooleanVar(value=False)
     son_bool = BooleanVar(value=(son_bool_save != "False"))
     mode_var = StringVar(value=mode_var_save)
-
+    code_prof =False
     liste_combo = ttk.Combobox(fenetre, values=LIST_LIEUX, state="readonly")
     if lieu_var_save in LIST_LIEUX:
         liste_combo.current(LIST_LIEUX.index(lieu_var_save))
@@ -1694,7 +1741,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     button_appel = Button(fenetre, text="Faire l'appel", command=appel, font=("Arial", 15))
     button_stop_music = Button(fenetre, text="Stop Musique", command=stop_music, font=("Arial", 15))
-
+    button_passage_prof = Button(fenetre, text="passage professeur", command=lambda: passage_prof(),font=("Arial", 15))
+    couleur_defaut_passage_prof = button_passage_prof.cget("bg")
     def refresh_options() -> None:
         nonlocal son_bool_save, mode_var_save
         refresh_passages()
@@ -1714,10 +1762,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             label_passage.pack()
             label_passage11.pack()
             label_passage12.pack()
+            button_passage_prof.pack()
         else:
             label_passage.pack_forget()
             label_passage11.pack_forget()
             label_passage12.pack_forget()
+            button_passage_prof.pack_forget()
 
         if mode_var.get() in ("Perm", "Appel"):
             liste_combo.pack()
